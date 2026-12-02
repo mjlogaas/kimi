@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Debt Collection & Installment Waterfall Tracker (IDR)</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -49,7 +50,7 @@
 <body class="min-h-screen flex flex-col antialiased selection:bg-emerald-100 selection:text-emerald-900 app-locked">
 
     <!-- Toast Notification Container -->
-    <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-[70] flex flex-col gap-2 pointer-events-none"></div>
 
     <!-- PIN Lock Screen Overlay -->
     <div id="pinLockOverlay" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4 overflow-y-auto">
@@ -104,6 +105,106 @@
             <p class="text-[11px] text-slate-400 text-center mt-4">
                 Tip: Type digits on your keyboard or tap the keypad
             </p>
+        </div>
+    </div>
+
+    <!-- Supabase Cloud Sync Settings Modal -->
+    <div id="supabaseModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full p-6 my-auto">
+            <div class="flex items-center justify-between pb-3.5 border-b border-slate-100">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">Supabase Cloud Sync Settings</h3>
+                        <p id="supabaseModalSubtext" class="text-xs text-slate-500">Sync debt records across phone & laptop in real time</p>
+                    </div>
+                </div>
+                <button type="button" id="closeSupabaseModalBtn" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- SQL Setup Helper Banner -->
+            <div class="mt-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-slate-800">First-Time Supabase Table Setup</span>
+                    <button type="button" id="copySqlSetupBtn" class="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-100/80 hover:bg-emerald-200/80 rounded-lg transition-colors flex items-center gap-1">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+                        </svg>
+                        Copy SQL Setup
+                    </button>
+                </div>
+                <p class="text-[11px] text-slate-500 leading-relaxed">
+                    Run the SQL setup once in your Supabase <strong>SQL Editor</strong> to create the <code class="text-slate-700 font-mono">debt_ledgers</code> table, then paste your Project URL, Anon/Publishable Key, and a secret Ledger ID below.
+                </p>
+            </div>
+
+            <form id="supabaseSettingsForm" class="mt-4 space-y-3.5">
+                <div>
+                    <label for="supabaseUrlInput" class="block text-xs font-semibold text-slate-700 mb-1">Supabase Project URL</label>
+                    <input type="url" id="supabaseUrlInput" placeholder="https://your-project-ref.supabase.co"
+                        class="w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                </div>
+
+                <div>
+                    <label for="supabaseAnonKeyInput" class="block text-xs font-semibold text-slate-700 mb-1">Supabase Anon / Publishable Public Key</label>
+                    <input type="password" id="supabaseAnonKeyInput" placeholder="eyJhbGci... or sb_publishable_..."
+                        class="w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="supabaseLedgerIdInput" class="block text-xs font-semibold text-slate-700">Ledger ID (Shared Key Across Your Devices)</label>
+                        <button type="button" id="generateLedgerIdBtn" class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800">
+                            Generate Random ID
+                        </button>
+                    </div>
+                    <input type="text" id="supabaseLedgerIdInput" placeholder="e.g., ledger_client_89412"
+                        class="w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                    <p class="text-[11px] text-slate-400 mt-1">
+                        Use the exact same URL, Key, and Ledger ID on both your phone and computer to sync.
+                    </p>
+                </div>
+
+                <div id="supabaseModalFeedback" class="text-xs font-semibold min-h-[18px] text-rose-600"></div>
+
+                <!-- Manual Sync Action Bar -->
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                    <button type="button" id="pullFromCloudBtn" class="py-2 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors flex items-center justify-center gap-1.5">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10"/>
+                        </svg>
+                        Pull from Cloud
+                    </button>
+                    <button type="button" id="pushToCloudBtn" class="py-2 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors flex items-center justify-center gap-1.5">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                        </svg>
+                        Push Local to Cloud
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                    <button type="button" id="disconnectCloudBtn" class="px-3.5 py-2 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors">
+                        Disconnect Cloud
+                    </button>
+                    <div class="flex items-center gap-2 ml-auto">
+                        <button type="button" id="cancelSupabaseModalBtn" class="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
+                            Cancel
+                        </button>
+                        <button type="submit" id="saveSupabaseBtn" class="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition-colors">
+                            Save & Connect
+                        </button>
+                    </div>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -187,7 +288,7 @@
                 <h3 class="text-lg font-bold text-slate-900">Clear All Debt Records?</h3>
             </div>
             <p class="text-sm text-slate-600 mb-6">
-                This will erase all recorded payment entries and reset the tracker back to defaults. This action cannot be undone.
+                This will erase all recorded payment entries and reset the tracker back to defaults (and sync the reset if connected to Supabase). This cannot be undone.
             </p>
             <div class="flex items-center justify-end gap-3">
                 <button type="button" id="cancelResetBtn" class="px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
@@ -205,24 +306,47 @@
 
         <!-- Top Navigation Header -->
         <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm shrink-0">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">Debt Collection & Waterfall Tracker</h1>
-                        <p id="headerDebtorSubtitle" class="text-xs sm:text-sm text-slate-500">Debtor: Customer / Debtor • Target Rp 30.000.000/mo</p>
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">Debt Collection & Waterfall Tracker</h1>
+                                <!-- Cloud Sync Status Pill -->
+                                <span id="syncStatusPill" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                                    <span id="syncStatusDot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                                    <span id="syncStatusText">Local Only</span>
+                                </span>
+                            </div>
+                            <p id="headerDebtorSubtitle" class="text-xs sm:text-sm text-slate-500">Debtor: Client / Debtor • Target Rp 30.000.000/mo</p>
+                        </div>
                     </div>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
+                    <!-- Cloud Sync Controls -->
+                    <button id="openSupabaseModalBtn" type="button" class="px-3.5 py-2 text-xs sm:text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/>
+                        </svg>
+                        Cloud Sync
+                    </button>
+                    <button id="syncNowBtn" type="button" title="Refresh from Supabase" class="hidden px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors flex items-center gap-1.5">
+                        <svg id="syncNowIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                        Sync Now
+                    </button>
+
                     <button id="loadDemoBtn" type="button" class="px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
                         Load Demo Data
                     </button>
-                    <button id="exportCsvBtn" type="button" class="px-3.5 py-2 text-xs sm:text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors flex items-center gap-1.5">
+                    <button id="exportCsvBtn" type="button" class="px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors flex items-center gap-1.5">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
                         </svg>
@@ -355,12 +479,13 @@
                         </div>
 
                         <div>
-                            <div class="flex items-center justify-between mb-1.5">
+                            <div class="flex flex-wrap items-center justify-between gap-1 mb-1.5">
                                 <label for="totalDebtDueInput" class="block text-xs font-semibold text-slate-700">Total Debt / Total Due (IDR)</label>
                                 <div class="flex items-center gap-1">
-                                    <button type="button" data-preset-total="60000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600">60M</button>
-                                    <button type="button" data-preset-total="100000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600">100M</button>
-                                    <button type="button" data-preset-total="150000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600">150M</button>
+                                    <button type="button" data-preset-total="60000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600">60 Juta</button>
+                                    <button type="button" data-preset-total="100000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600">100 Juta</button>
+                                    <button type="button" data-preset-total="120000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600">120 Juta</button>
+                                    <button type="button" data-preset-total="150000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600">150 Juta</button>
                                 </div>
                             </div>
                             <div class="relative">
@@ -370,27 +495,27 @@
                             </div>
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <div class="flex items-center justify-between mb-1.5">
-                                    <label for="monthlyCommitmentInput" class="block text-xs font-semibold text-slate-700">Monthly Quota (IDR)</label>
-                                    <div class="flex items-center gap-1">
-                                        <button type="button" data-preset-monthly="15000000" class="text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600">15M</button>
-                                        <button type="button" data-preset-monthly="30000000" class="text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600">30M</button>
-                                    </div>
-                                </div>
-                                <div class="relative">
-                                    <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">Rp</span>
-                                    <input type="text" id="monthlyCommitmentInput" inputmode="numeric" placeholder="30.000.000"
-                                        class="w-full pl-10 pr-3 py-2.5 text-sm font-semibold tabular-nums bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                        <div>
+                            <div class="flex flex-wrap items-center justify-between gap-1 mb-1.5">
+                                <label for="monthlyCommitmentInput" class="block text-xs font-semibold text-slate-700">Monthly Commitment (IDR)</label>
+                                <div class="flex items-center gap-1">
+                                    <button type="button" data-preset-monthly="10000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600">10 Juta</button>
+                                    <button type="button" data-preset-monthly="20000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600">20 Juta</button>
+                                    <button type="button" data-preset-monthly="30000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600">30 Juta</button>
+                                    <button type="button" data-preset-monthly="50000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600">50 Juta</button>
                                 </div>
                             </div>
+                            <div class="relative">
+                                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">Rp</span>
+                                <input type="text" id="monthlyCommitmentInput" inputmode="numeric" placeholder="30.000.000"
+                                    class="w-full pl-10 pr-3.5 py-2.5 text-sm font-semibold tabular-nums bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                            </div>
+                        </div>
 
-                            <div>
-                                <label for="startMonthInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Starting Month</label>
-                                <input type="month" id="startMonthInput"
-                                    class="w-full px-3.5 py-2.5 text-sm font-medium bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
-                            </div>
+                        <div>
+                            <label for="startMonthInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Starting Commitment Month</label>
+                            <input type="month" id="startMonthInput"
+                                class="w-full px-3.5 py-2.5 text-sm font-medium bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
                         </div>
 
                         <button type="submit" class="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl shadow-sm transition-colors">
@@ -429,6 +554,12 @@
                                         <input type="text" id="paymentAmountInput" inputmode="numeric" placeholder="e.g., 15.000.000" required
                                             class="w-full pl-10 pr-3.5 py-2.5 text-sm font-bold tabular-nums bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
                                     </div>
+                                    <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                        <button type="button" data-add-nominal="5000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700">+5 Juta</button>
+                                        <button type="button" data-add-nominal="10000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700">+10 Juta</button>
+                                        <button type="button" data-add-nominal="15000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700">+15 Juta</button>
+                                        <button type="button" data-add-nominal="30000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700">+30 Juta</button>
+                                    </div>
                                 </div>
                             </div>
 
@@ -437,7 +568,7 @@
                                     <label for="paymentTargetMonth" class="block text-xs font-semibold text-slate-700 mb-1.5">Payment For Which Month</label>
                                     <select id="paymentTargetMonth"
                                         class="w-full px-3.5 py-2.5 text-sm font-medium bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
-                                        <option value="AUTO">Auto Waterfall (Oldest Unpaid First)</option>
+                                        <option value="AUTO">Auto-Waterfall (Oldest Unpaid Month First)</option>
                                     </select>
                                 </div>
 
@@ -450,9 +581,9 @@
 
                             <!-- Live Waterfall Preview Box -->
                             <div id="livePreviewBox" class="hidden rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-3.5 space-y-2" data-sensitive>
-                                <div class="flex items-center justify-between text-xs font-bold text-emerald-900">
-                                    <span>Live Allocation Preview</span>
-                                    <span>New Remaining Debt: <strong id="livePreviewRemainingDebt" class="tabular-nums">Rp 0</strong></span>
+                                <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-emerald-900">
+                                    <span>Live Waterfall Allocation Preview</span>
+                                    <span>New Remaining Total Debt: <strong id="livePreviewRemainingDebt" class="tabular-nums text-emerald-700">Rp 0</strong></span>
                                 </div>
                                 <div id="livePreviewSplits" class="divide-y divide-emerald-200/50"></div>
                             </div>
@@ -479,13 +610,13 @@
                         <thead>
                             <tr class="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                                 <th class="py-3.5 px-4 sm:px-6">Commitment Month</th>
-                                <th class="py-3.5 px-4">Monthly Target</th>
+                                <th class="py-3.5 px-4">Target Commitment</th>
                                 <th class="py-3.5 px-4">Total Paid</th>
-                                <th class="py-3.5 px-4">Month Remaining</th>
-                                <th class="py-3.5 px-4">Debt Remaining After Month</th>
+                                <th class="py-3.5 px-4">Remaining for Month</th>
                                 <th class="py-3.5 px-4">Progress</th>
                                 <th class="py-3.5 px-4">Status</th>
-                                <th class="py-3.5 px-4 sm:px-6">Installments Applied</th>
+                                <th class="py-3.5 px-4">Payment Dates Breakdown</th>
+                                <th class="py-3.5 px-4 sm:px-6">Debt Remaining After Month</th>
                             </tr>
                         </thead>
                         <tbody id="monthlySummaryBody" data-sensitive class="divide-y divide-slate-100 text-sm"></tbody>
@@ -510,11 +641,11 @@
                         <thead>
                             <tr class="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                                 <th class="py-3.5 px-4 sm:px-6">Payment Date</th>
-                                <th class="py-3.5 px-4">Nominal Paid (IDR)</th>
+                                <th class="py-3.5 px-4">Amount Paid (IDR)</th>
                                 <th class="py-3.5 px-4">Target Selection</th>
-                                <th class="py-3.5 px-4">Waterfall Allocation Breakdown</th>
-                                <th class="py-3.5 px-4">Running Debt Balance</th>
+                                <th class="py-3.5 px-4">Allocated Months Breakdown</th>
                                 <th class="py-3.5 px-4">Note</th>
+                                <th class="py-3.5 px-4">Running Debt Balance</th>
                                 <th class="py-3.5 px-4 sm:px-6 text-right">Action</th>
                             </tr>
                         </thead>
@@ -527,31 +658,53 @@
 
         <!-- Footer -->
         <footer class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400">
-            Data is automatically saved in your browser's local storage. Export to CSV anytime for backup.
+            Data is cached locally and automatically synced with Supabase when connected. Export to CSV anytime for backup.
         </footer>
 
     </div>
 
     <script>
         /**
-         * Debt Collection & Installment Waterfall Tracker
-         * Self-contained IDR debt installment & PIN lock application.
+         * Debt Collection & Installment Waterfall Tracker (IDR)
+         * Includes PIN Code Lock, Supabase Cloud Sync, and Progressive Waterfall Allocation.
          */
 
         const STORAGE_KEY = 'idr_debt_waterfall_tracker_v1';
+        const SUPABASE_CFG_KEY = 'debt_tracker_supabase_cfg';
         const PIN_HASH_KEY = 'debt_tracker_pin_hash';
         const PIN_META_KEY = 'debt_tracker_pin_meta';
         const AUTO_LOCK_MS = 5 * 60 * 1000;
 
+        const SQL_SETUP_SNIPPET = `-- Run this once in your Supabase SQL Editor
+create table if not exists debt_ledgers (
+  ledger_id text primary key,
+  state jsonb not null,
+  updated_at timestamptz default now()
+);
+
+alter table debt_ledgers enable row level security;
+
+drop policy if exists "Allow anon read/write by ledger_id" on debt_ledgers;
+
+create policy "Allow anon read/write by ledger_id"
+  on debt_ledgers
+  for all
+  using (true)
+  with check (true);`;
+
         const DEFAULT_STATE = {
-            debtorName: 'Customer / Debtor',
+            debtorName: 'Client / Debtor',
             totalDebtDue: 150000000,
             monthlyCommitment: 30000000,
             startMonth: '2026-08',
+            updatedAt: 0,
             payments: []
         };
 
         let appState = loadState();
+        let supabaseClient = null;
+        let syncStatusState = 'LOCAL'; // 'LOCAL' | 'SYNCING' | 'SYNCED' | 'ERROR'
+        let isSyncInFlight = false;
 
         function loadState() {
             try {
@@ -563,6 +716,7 @@
                     totalDebtDue: Number(parsed.totalDebtDue) > 0 ? Number(parsed.totalDebtDue) : DEFAULT_STATE.totalDebtDue,
                     monthlyCommitment: Number(parsed.monthlyCommitment) > 0 ? Number(parsed.monthlyCommitment) : DEFAULT_STATE.monthlyCommitment,
                     startMonth: /^\d{4}-\d{2}$/.test(parsed.startMonth) ? parsed.startMonth : DEFAULT_STATE.startMonth,
+                    updatedAt: Number(parsed.updatedAt) || 0,
                     payments: Array.isArray(parsed.payments) ? parsed.payments : []
                 };
             } catch (err) {
@@ -571,12 +725,225 @@
             }
         }
 
-        function saveState() {
+        function saveLocalCacheOnly() {
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
             } catch (err) {
-                console.error('Failed to save state:', err);
+                console.error('Failed to save state to localStorage:', err);
                 showToast('Warning: Could not save data to browser storage.', 'error');
+            }
+        }
+
+        function saveState(options = { pushToCloud: true }) {
+            appState.updatedAt = Date.now();
+            saveLocalCacheOnly();
+            if (options.pushToCloud && isSupabaseConfigured()) {
+                pushStateToSupabase({ silent: true });
+            }
+        }
+
+        // ==========================================
+        // SUPABASE CLOUD SYNC ENGINE
+        // ==========================================
+
+        function getSupabaseConfig() {
+            try {
+                const raw = localStorage.getItem(SUPABASE_CFG_KEY);
+                if (!raw) return { supabaseUrl: '', supabaseAnonKey: '', ledgerId: '' };
+                const parsed = JSON.parse(raw);
+                return {
+                    supabaseUrl: String(parsed.supabaseUrl || '').trim(),
+                    supabaseAnonKey: String(parsed.supabaseAnonKey || '').trim(),
+                    ledgerId: String(parsed.ledgerId || '').trim()
+                };
+            } catch {
+                return { supabaseUrl: '', supabaseAnonKey: '', ledgerId: '' };
+            }
+        }
+
+        function saveSupabaseConfig(cfg) {
+            try {
+                localStorage.setItem(SUPABASE_CFG_KEY, JSON.stringify({
+                    supabaseUrl: String(cfg.supabaseUrl || '').trim(),
+                    supabaseAnonKey: String(cfg.supabaseAnonKey || '').trim(),
+                    ledgerId: String(cfg.ledgerId || '').trim()
+                }));
+            } catch (err) {
+                console.error('Failed to save Supabase config:', err);
+            }
+        }
+
+        function isSupabaseConfigured() {
+            const cfg = getSupabaseConfig();
+            return Boolean(cfg.supabaseUrl && cfg.supabaseAnonKey && cfg.ledgerId);
+        }
+
+        function initSupabaseClient() {
+            const cfg = getSupabaseConfig();
+            if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !cfg.ledgerId) {
+                supabaseClient = null;
+                updateSyncStatusUI('LOCAL');
+                return null;
+            }
+            if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+                console.error('Supabase JS library not loaded.');
+                updateSyncStatusUI('ERROR', 'SDK Unavailable');
+                return null;
+            }
+            try {
+                supabaseClient = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
+                    auth: { persistSession: false }
+                });
+                return supabaseClient;
+            } catch (err) {
+                console.error('Invalid Supabase client config:', err);
+                supabaseClient = null;
+                updateSyncStatusUI('ERROR', 'Invalid URL/Key');
+                return null;
+            }
+        }
+
+        function updateSyncStatusUI(status, detailText = '') {
+            syncStatusState = status;
+            const pill = document.getElementById('syncStatusPill');
+            const dot = document.getElementById('syncStatusDot');
+            const text = document.getElementById('syncStatusText');
+            const syncNowBtn = document.getElementById('syncNowBtn');
+            const syncNowIcon = document.getElementById('syncNowIcon');
+
+            if (!pill || !dot || !text) return;
+
+            const configured = isSupabaseConfigured();
+            if (syncNowBtn) {
+                syncNowBtn.classList.toggle('hidden', !configured);
+            }
+            if (syncNowIcon) {
+                syncNowIcon.classList.toggle('animate-spin', status === 'SYNCING');
+            }
+
+            if (status === 'SYNCING') {
+                pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200';
+                dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse';
+                text.textContent = detailText || 'Syncing...';
+            } else if (status === 'SYNCED') {
+                pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+                dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+                text.textContent = detailText || 'Synced with Supabase';
+            } else if (status === 'ERROR') {
+                pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200';
+                dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-500';
+                text.textContent = detailText || 'Sync Error (Saved Locally)';
+            } else {
+                pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200';
+                dot.className = 'w-1.5 h-1.5 rounded-full bg-slate-400';
+                text.textContent = detailText || 'Local Only';
+            }
+        }
+
+        function normalizeRemoteState(rawState, remoteUpdatedAtIso) {
+            const remoteTs = remoteUpdatedAtIso ? Date.parse(remoteUpdatedAtIso) : 0;
+            return {
+                debtorName: rawState?.debtorName || DEFAULT_STATE.debtorName,
+                totalDebtDue: Number(rawState?.totalDebtDue) > 0 ? Number(rawState.totalDebtDue) : DEFAULT_STATE.totalDebtDue,
+                monthlyCommitment: Number(rawState?.monthlyCommitment) > 0 ? Number(rawState.monthlyCommitment) : DEFAULT_STATE.monthlyCommitment,
+                startMonth: /^\d{4}-\d{2}$/.test(rawState?.startMonth) ? rawState.startMonth : DEFAULT_STATE.startMonth,
+                updatedAt: Math.max(Number(rawState?.updatedAt) || 0, isNaN(remoteTs) ? 0 : remoteTs),
+                payments: Array.isArray(rawState?.payments) ? rawState.payments : []
+            };
+        }
+
+        async function pushStateToSupabase({ silent = false } = {}) {
+            const cfg = getSupabaseConfig();
+            if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !cfg.ledgerId) {
+                updateSyncStatusUI('LOCAL');
+                return false;
+            }
+            const client = supabaseClient || initSupabaseClient();
+            if (!client) return false;
+
+            try {
+                isSyncInFlight = true;
+                updateSyncStatusUI('SYNCING');
+                const nowIso = new Date().toISOString();
+                if (!appState.updatedAt) appState.updatedAt = Date.now();
+
+                const { error } = await client
+                    .from('debt_ledgers')
+                    .upsert({
+                        ledger_id: cfg.ledgerId,
+                        state: appState,
+                        updated_at: nowIso
+                    }, { onConflict: 'ledger_id' });
+
+                if (error) throw error;
+
+                updateSyncStatusUI('SYNCED');
+                if (!silent) showToast('Local data pushed to Supabase.');
+                return true;
+            } catch (err) {
+                console.error('Supabase push error:', err);
+                updateSyncStatusUI('ERROR', 'Sync Error (Saved Locally)');
+                if (!silent) showToast(`Supabase push failed: ${err.message || 'Check URL/Key/Table'}`, 'error');
+                return false;
+            } finally {
+                isSyncInFlight = false;
+            }
+        }
+
+        async function pullStateFromSupabase({ forceOverwrite = false, silent = false, pushIfMissing = true } = {}) {
+            const cfg = getSupabaseConfig();
+            if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !cfg.ledgerId) {
+                updateSyncStatusUI('LOCAL');
+                return false;
+            }
+            const client = supabaseClient || initSupabaseClient();
+            if (!client) return false;
+
+            try {
+                isSyncInFlight = true;
+                updateSyncStatusUI('SYNCING');
+
+                const { data, error } = await client
+                    .from('debt_ledgers')
+                    .select('ledger_id, state, updated_at')
+                    .eq('ledger_id', cfg.ledgerId)
+                    .maybeSingle();
+
+                if (error) throw error;
+
+                if (!data) {
+                    if (pushIfMissing) {
+                        const pushed = await pushStateToSupabase({ silent: true });
+                        if (pushed && !silent) {
+                            showToast('Initialized new cloud ledger with your current data.');
+                        }
+                        return pushed;
+                    }
+                    updateSyncStatusUI('SYNCED');
+                    return true;
+                }
+
+                const remoteNormalized = normalizeRemoteState(data.state, data.updated_at);
+                const localHasMeaningfulData = appState.payments.length > 0 || appState.updatedAt > 0;
+
+                if (forceOverwrite || !localHasMeaningfulData || remoteNormalized.updatedAt >= appState.updatedAt) {
+                    appState = remoteNormalized;
+                    saveLocalCacheOnly();
+                    renderApp();
+                    updateSyncStatusUI('SYNCED');
+                    if (!silent) showToast('Synced latest ledger from Supabase.');
+                } else {
+                    await pushStateToSupabase({ silent: true });
+                    if (!silent) showToast('Local changes synced to Supabase.');
+                }
+                return true;
+            } catch (err) {
+                console.error('Supabase pull error:', err);
+                updateSyncStatusUI('ERROR', 'Sync Error (Saved Locally)');
+                if (!silent) showToast(`Supabase sync error: ${err.message || 'Check connection & SQL table'}`, 'error');
+                return false;
+            } finally {
+                isSyncInFlight = false;
             }
         }
 
@@ -636,7 +1003,7 @@
                     return `sha256:${hex}`;
                 }
             } catch (err) {
-                // Fallback for local file:// origins
+                // Pure-JS fallback for file:// origins
             }
             let h1 = 0x811c9dc5;
             let h2 = 0x01000193;
@@ -752,6 +1119,10 @@
             updateLockScreenUI();
             updateHeaderPinIndicators();
             resetInactivityTimer();
+
+            if (isSupabaseConfigured()) {
+                pullStateFromSupabase({ silent: true, pushIfMissing: true });
+            }
         }
 
         function resetInactivityTimer() {
@@ -847,7 +1218,7 @@
             const labelEl = document.getElementById('pinSettingsBtnLabel');
             const lockBtn = document.getElementById('lockNowBtn');
             if (hasPin) {
-                labelEl.textContent = 'Change / Remove PIN';
+                labelEl.textContent = 'PIN Settings';
                 lockBtn.innerHTML = `
                     <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
@@ -924,6 +1295,23 @@
             const [y, m, d] = isoDate.split('-').map(Number);
             const date = new Date(y, m - 1, d);
             return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+        }
+
+        function copyTextFallback(text) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                return true;
+            } catch {
+                return false;
+            } finally {
+                document.body.removeChild(ta);
+            }
         }
 
         function showToast(message, type = 'success') {
@@ -1094,7 +1482,7 @@
             if (!selectEl) return;
             const previousVal = selectEl.value;
 
-            selectEl.innerHTML = `<option value="AUTO">Auto Waterfall (Oldest Unpaid First)</option>`;
+            selectEl.innerHTML = `<option value="AUTO">Auto-Waterfall (Oldest Unpaid Month First)</option>`;
             months.forEach((m, idx) => {
                 const statusTag = m.paid >= m.target ? 'Settled' : `${formatIDR(m.remaining)} left`;
                 const opt = document.createElement('option');
@@ -1233,7 +1621,6 @@
                             <td class="py-3.5 px-4 tabular-nums text-slate-700 font-medium">${formatIDR(m.target)}</td>
                             <td class="py-3.5 px-4 tabular-nums font-bold text-emerald-700">${formatIDR(m.paid)}</td>
                             <td class="py-3.5 px-4 tabular-nums text-slate-700">${formatIDR(m.remaining)}</td>
-                            <td class="py-3.5 px-4 tabular-nums font-semibold text-slate-800">${formatIDR(m.remainingDebtAfterMonth)}</td>
                             <td class="py-3.5 px-4 min-w-[140px]">
                                 <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
                                     <div class="bg-emerald-500 h-2 rounded-full transition-all" style="width: ${m.percent}%"></div>
@@ -1241,7 +1628,8 @@
                                 <div class="text-[11px] text-slate-500 mt-1 tabular-nums">${m.percent}% settled</div>
                             </td>
                             <td class="py-3.5 px-4">${statusBadge}</td>
-                            <td class="py-3.5 px-4 sm:px-6 max-w-xs">${installmentChips}</td>
+                            <td class="py-3.5 px-4 max-w-xs">${installmentChips}</td>
+                            <td class="py-3.5 px-4 sm:px-6 tabular-nums font-semibold text-slate-800">${formatIDR(m.remainingDebtAfterMonth)}</td>
                         </tr>
                     `;
                 }).join('');
@@ -1272,7 +1660,7 @@
                         `).join('');
 
                         const targetLabel = !tx.targetMonth || tx.targetMonth === 'AUTO'
-                            ? 'Auto Waterfall'
+                            ? 'Auto-Waterfall'
                             : formatMonthLabel(tx.targetMonth);
 
                         return `
@@ -1281,8 +1669,8 @@
                                 <td class="py-3.5 px-4 font-bold text-slate-900 tabular-nums whitespace-nowrap">${formatIDR(tx.amount)}</td>
                                 <td class="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap">${targetLabel}</td>
                                 <td class="py-3.5 px-4">${splitBadges}</td>
-                                <td class="py-3.5 px-4 font-semibold text-slate-800 tabular-nums whitespace-nowrap">${formatIDR(tx.remainingDebtAfter)}</td>
                                 <td class="py-3.5 px-4 text-xs text-slate-500 max-w-[180px] truncate">${tx.note || '—'}</td>
+                                <td class="py-3.5 px-4 font-semibold text-slate-800 tabular-nums whitespace-nowrap">${formatIDR(tx.remainingDebtAfter)}</td>
                                 <td class="py-3.5 px-4 sm:px-6 text-right">
                                     <button type="button" data-delete-id="${tx.id}" class="delete-tx-btn text-xs font-semibold text-rose-600 hover:text-rose-800 px-2.5 py-1 rounded-lg hover:bg-rose-50 transition-colors">
                                         Delete
@@ -1347,6 +1735,13 @@
                 paymentDateEl.value = new Date().toISOString().slice(0, 10);
             }
 
+            if (isSupabaseConfigured()) {
+                initSupabaseClient();
+                updateSyncStatusUI('SYNCED');
+            } else {
+                updateSyncStatusUI('LOCAL');
+            }
+
             ['totalDebtDueInput', 'monthlyCommitmentInput', 'paymentAmountInput'].forEach(id => {
                 const el = document.getElementById(id);
                 if (!el) return;
@@ -1357,11 +1752,21 @@
                 });
             });
 
+            document.querySelectorAll('[data-add-nominal]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const addVal = Number(btn.getAttribute('data-add-nominal')) || 0;
+                    const inputEl = document.getElementById('paymentAmountInput');
+                    const currentVal = parseIDRInput(inputEl.value);
+                    inputEl.value = formatDigitsWithDots(currentVal + addVal);
+                    updateLivePreview();
+                });
+            });
+
             const settingsForm = document.getElementById('commitmentSettingsForm');
             if (settingsForm) {
                 settingsForm.addEventListener('submit', (e) => {
                     e.preventDefault();
-                    const debtorName = document.getElementById('debtorNameInput').value.trim() || 'Customer / Debtor';
+                    const debtorName = document.getElementById('debtorNameInput').value.trim() || 'Client / Debtor';
                     const totalDebtDue = parseIDRInput(document.getElementById('totalDebtDueInput').value);
                     const monthlyCommitment = parseIDRInput(document.getElementById('monthlyCommitmentInput').value);
                     const startMonth = document.getElementById('startMonthInput').value || '2026-08';
@@ -1459,6 +1864,7 @@
                         totalDebtDue: 150000000,
                         monthlyCommitment: 30000000,
                         startMonth: '2026-08',
+                        updatedAt: Date.now(),
                         payments: [
                             { id: 'demo_1', date: '2026-08-12', amount: 18000000, targetMonth: 'AUTO', note: 'First Aug transfer', createdAt: 1 },
                             { id: 'demo_2', date: '2026-09-04', amount: 22000000, targetMonth: 'AUTO', note: 'Completes Aug (12M) + spills 10M to Sep', createdAt: 2 },
@@ -1475,6 +1881,130 @@
             if (exportBtn) {
                 exportBtn.addEventListener('click', exportToCSV);
             }
+
+            // ==========================================
+            // SUPABASE CLOUD SYNC MODAL & LISTENERS
+            // ==========================================
+
+            const supabaseModal = document.getElementById('supabaseModal');
+            const openSupabaseModal = () => {
+                const cfg = getSupabaseConfig();
+                document.getElementById('supabaseUrlInput').value = cfg.supabaseUrl;
+                document.getElementById('supabaseAnonKeyInput').value = cfg.supabaseAnonKey;
+                document.getElementById('supabaseLedgerIdInput').value = cfg.ledgerId;
+                document.getElementById('supabaseModalFeedback').textContent = '';
+                document.getElementById('disconnectCloudBtn').classList.toggle('hidden', !isSupabaseConfigured());
+
+                supabaseModal.classList.remove('hidden');
+                supabaseModal.classList.add('flex');
+            };
+
+            const closeSupabaseModal = () => {
+                supabaseModal.classList.add('hidden');
+                supabaseModal.classList.remove('flex');
+            };
+
+            document.getElementById('openSupabaseModalBtn').addEventListener('click', openSupabaseModal);
+            document.getElementById('closeSupabaseModalBtn').addEventListener('click', closeSupabaseModal);
+            document.getElementById('cancelSupabaseModalBtn').addEventListener('click', closeSupabaseModal);
+
+            document.getElementById('syncNowBtn').addEventListener('click', async () => {
+                if (isSyncInFlight) return;
+                await pullStateFromSupabase({ silent: false, pushIfMissing: true });
+            });
+
+            document.getElementById('generateLedgerIdBtn').addEventListener('click', () => {
+                const rand = Math.random().toString(36).substring(2, 8);
+                const stamp = Date.now().toString(36).slice(-4);
+                document.getElementById('supabaseLedgerIdInput').value = `ledger_${rand}${stamp}`;
+            });
+
+            document.getElementById('copySqlSetupBtn').addEventListener('click', () => {
+                if (copyTextFallback(SQL_SETUP_SNIPPET)) {
+                    showToast('SQL setup script copied to clipboard!');
+                } else {
+                    showToast('Could not copy automatically.', 'error');
+                }
+            });
+
+            document.getElementById('supabaseSettingsForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const supabaseUrl = document.getElementById('supabaseUrlInput').value.trim().replace(/\/+$/, '');
+                const supabaseAnonKey = document.getElementById('supabaseAnonKeyInput').value.trim();
+                const ledgerId = document.getElementById('supabaseLedgerIdInput').value.trim();
+                const feedbackEl = document.getElementById('supabaseModalFeedback');
+                feedbackEl.textContent = '';
+
+                if (!supabaseUrl || !/^https:\/\/.+\.supabase\.co$/i.test(supabaseUrl)) {
+                    feedbackEl.textContent = 'Enter a valid Supabase Project URL (https://xxxx.supabase.co).';
+                    return;
+                }
+                if (!supabaseAnonKey || supabaseAnonKey.length < 20) {
+                    feedbackEl.textContent = 'Enter your Supabase Anon / Publishable Public Key.';
+                    return;
+                }
+                if (!ledgerId || !/^[a-zA-Z0-9_-]{3,64}$/.test(ledgerId)) {
+                    feedbackEl.textContent = 'Ledger ID must be 3–64 characters (letters, numbers, _ or -).';
+                    return;
+                }
+
+                saveSupabaseConfig({ supabaseUrl, supabaseAnonKey, ledgerId });
+                initSupabaseClient();
+                closeSupabaseModal();
+                await pullStateFromSupabase({ silent: false, pushIfMissing: true });
+            });
+
+            document.getElementById('pullFromCloudBtn').addEventListener('click', async () => {
+                const supabaseUrl = document.getElementById('supabaseUrlInput').value.trim().replace(/\/+$/, '');
+                const supabaseAnonKey = document.getElementById('supabaseAnonKeyInput').value.trim();
+                const ledgerId = document.getElementById('supabaseLedgerIdInput').value.trim();
+                const feedbackEl = document.getElementById('supabaseModalFeedback');
+
+                if (!supabaseUrl || !supabaseAnonKey || !ledgerId) {
+                    feedbackEl.textContent = 'Fill in Project URL, Key, and Ledger ID first.';
+                    return;
+                }
+                saveSupabaseConfig({ supabaseUrl, supabaseAnonKey, ledgerId });
+                initSupabaseClient();
+                const ok = await pullStateFromSupabase({ forceOverwrite: true, silent: false, pushIfMissing: false });
+                if (ok) closeSupabaseModal();
+            });
+
+            document.getElementById('pushToCloudBtn').addEventListener('click', async () => {
+                const supabaseUrl = document.getElementById('supabaseUrlInput').value.trim().replace(/\/+$/, '');
+                const supabaseAnonKey = document.getElementById('supabaseAnonKeyInput').value.trim();
+                const ledgerId = document.getElementById('supabaseLedgerIdInput').value.trim();
+                const feedbackEl = document.getElementById('supabaseModalFeedback');
+
+                if (!supabaseUrl || !supabaseAnonKey || !ledgerId) {
+                    feedbackEl.textContent = 'Fill in Project URL, Key, and Ledger ID first.';
+                    return;
+                }
+                saveSupabaseConfig({ supabaseUrl, supabaseAnonKey, ledgerId });
+                initSupabaseClient();
+                appState.updatedAt = Date.now();
+                saveLocalCacheOnly();
+                const ok = await pushStateToSupabase({ silent: false });
+                if (ok) closeSupabaseModal();
+            });
+
+            document.getElementById('disconnectCloudBtn').addEventListener('click', () => {
+                localStorage.removeItem(SUPABASE_CFG_KEY);
+                supabaseClient = null;
+                updateSyncStatusUI('LOCAL');
+                closeSupabaseModal();
+                showToast('Disconnected from Supabase. Using local browser storage.');
+            });
+
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible' && pinSession.isUnlocked && isSupabaseConfigured() && !isSyncInFlight) {
+                    pullStateFromSupabase({ silent: true, pushIfMissing: true });
+                }
+            });
+
+            // ==========================================
+            // RESET CONFIRMATION MODAL
+            // ==========================================
 
             const resetModal = document.getElementById('resetConfirmModal');
             const openResetBtn = document.getElementById('openResetModalBtn');
@@ -1495,7 +2025,7 @@
             }
             if (confirmResetBtn && resetModal) {
                 confirmResetBtn.addEventListener('click', () => {
-                    appState = { ...DEFAULT_STATE, payments: [] };
+                    appState = { ...DEFAULT_STATE, updatedAt: Date.now(), payments: [] };
                     saveState();
                     renderApp();
                     resetModal.classList.add('hidden');
@@ -1503,6 +2033,10 @@
                     showToast('All debt records cleared.');
                 });
             }
+
+            // ==========================================
+            // PIN LOCK & SETTINGS LISTENERS
+            // ==========================================
 
             renderApp();
             initPinGateOnBoot();
