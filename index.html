@@ -1,0 +1,1660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Debt Collection & Installment Waterfall Tracker (IDR)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        @keyframes pinShake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-8px); }
+            40%, 80% { transform: translateX(8px); }
+        }
+        .animate-pin-shake {
+            animation: pinShake 0.35s ease-in-out;
+        }
+        body.app-locked #appShell {
+            filter: blur(18px);
+            pointer-events: none;
+            user-select: none;
+        }
+        body.app-locked [data-sensitive] {
+            visibility: hidden;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-emerald-100 selection:text-emerald-900 app-locked">
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- PIN Lock Screen Overlay -->
+    <div id="pinLockOverlay" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4 overflow-y-auto">
+        <div id="pinCard" class="bg-white rounded-3xl shadow-2xl border border-slate-200/80 max-w-sm w-full p-6 sm:p-7 my-auto transition-all">
+            <div class="flex flex-col items-center text-center">
+                <div id="pinIconBadge" class="w-14 h-14 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-lg shadow-emerald-600/20 mb-4">
+                    <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                    </svg>
+                </div>
+                <h2 id="pinScreenTitle" class="text-xl font-bold text-slate-900 tracking-tight">Enter Access PIN</h2>
+                <p id="pinScreenSubtitle" class="text-xs sm:text-sm text-slate-500 mt-1">
+                    Enter your 4 to 6-digit PIN to view debt figures
+                </p>
+            </div>
+
+            <!-- PIN Dots Indicator -->
+            <div id="pinDotsRow" class="flex items-center justify-center gap-3 my-6" aria-label="PIN entry progress"></div>
+
+            <!-- Inline Error Feedback -->
+            <div id="pinErrorMsg" class="min-h-[20px] text-center text-xs font-semibold text-rose-600 mb-3"></div>
+
+            <!-- Numeric Keypad -->
+            <div class="grid grid-cols-3 gap-2.5 max-w-[260px] mx-auto select-none">
+                <button type="button" data-pin-digit="1" class="pin-key-btn py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-lg font-bold text-slate-900 transition-colors">1</button>
+                <button type="button" data-pin-digit="2" class="pin-key-btn py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-lg font-bold text-slate-900 transition-colors">2</button>
+                <button type="button" data-pin-digit="3" class="pin-key-btn py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-lg font-bold text-slate-900 transition-colors">3</button>
+                <button type="button" data-pin-digit="4" class="pin-key-btn py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-lg font-bold text-slate-900 transition-colors">4</button>
+                <button type="button" data-pin-digit="5" class="pin-key-btn py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-lg font-bold text-slate-900 transition-colors">5</button>
+                <button type="button" data-pin-digit="6" class="pin-key-btn py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-lg font-bold text-slate-900 transition-colors">6</button>
+                <button type="button" data-pin-digit="7" class="pin-key-btn py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-lg font-bold text-slate-900 transition-colors">7</button>
+                <button type="button" data-pin-digit="8" class="pin-key-btn py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-lg font-bold text-slate-900 transition-colors">8</button>
+                <button type="button" data-pin-digit="9" class="pin-key-btn py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-lg font-bold text-slate-900 transition-colors">9</button>
+                <button type="button" id="pinClearBtn" class="py-3 rounded-2xl bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider transition-colors">Clear</button>
+                <button type="button" data-pin-digit="0" class="pin-key-btn py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-lg font-bold text-slate-900 transition-colors">0</button>
+                <button type="button" id="pinBackspaceBtn" aria-label="Backspace" class="py-3 rounded-2xl bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.414 6.414a2 2 0 001.414.586H19a2 2 0 002-2V7a2 2 0 00-2-2h-8.172a2 2 0 00-1.414.586L3 12z"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="mt-5 max-w-[260px] mx-auto space-y-2.5">
+                <button type="button" id="pinSubmitBtn" class="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-sm font-semibold rounded-2xl shadow-sm transition-all">
+                    Unlock Tracker
+                </button>
+                <button type="button" id="pinSkipSetupBtn" class="hidden w-full py-2 text-xs font-medium text-slate-400 hover:text-slate-600 transition-colors">
+                    Skip PIN Setup (Use Unlocked)
+                </button>
+            </div>
+
+            <p class="text-[11px] text-slate-400 text-center mt-4">
+                Tip: Type digits on your keyboard or tap the keypad
+            </p>
+        </div>
+    </div>
+
+    <!-- PIN Settings Modal -->
+    <div id="pinSettingsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">PIN Security & Auto-Lock</h3>
+                        <p id="pinSettingsStatusText" class="text-xs text-slate-500">Manage access protection for debt records</p>
+                    </div>
+                </div>
+                <button type="button" id="closePinSettingsBtn" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <form id="pinSettingsForm" class="mt-4 space-y-4">
+                <div id="currentPinFieldGroup">
+                    <label for="currentPinInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Current PIN</label>
+                    <input type="password" id="currentPinInput" inputmode="numeric" maxlength="6" pattern="[0-9]*" placeholder="••••"
+                        class="w-full px-3.5 py-2.5 text-sm tracking-widest font-bold bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                </div>
+
+                <div>
+                    <label for="newPinInput" class="block text-xs font-semibold text-slate-700 mb-1.5">New PIN (4 to 6 digits)</label>
+                    <input type="password" id="newPinInput" inputmode="numeric" maxlength="6" pattern="[0-9]*" placeholder="Enter 4–6 digits"
+                        class="w-full px-3.5 py-2.5 text-sm tracking-widest font-bold bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                </div>
+
+                <div>
+                    <label for="confirmNewPinInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Confirm New PIN</label>
+                    <input type="password" id="confirmNewPinInput" inputmode="numeric" maxlength="6" pattern="[0-9]*" placeholder="Re-enter new PIN"
+                        class="w-full px-3.5 py-2.5 text-sm tracking-widest font-bold bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                </div>
+
+                <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/80 cursor-pointer">
+                    <div>
+                        <span class="block text-xs font-semibold text-slate-800">Auto-lock after 5 minutes</span>
+                        <span class="block text-[11px] text-slate-500">Automatically locks screen when inactive</span>
+                    </div>
+                    <input type="checkbox" id="autoLockToggle" class="w-4 h-4 accent-emerald-600 rounded">
+                </label>
+
+                <div id="pinModalError" class="text-xs font-semibold text-rose-600 min-h-[16px]"></div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+                    <button type="button" id="disablePinBtn" class="px-3.5 py-2 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors">
+                        Disable PIN
+                    </button>
+                    <div class="flex items-center gap-2 ml-auto">
+                        <button type="button" id="cancelPinSettingsBtn" class="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
+                            Cancel
+                        </button>
+                        <button type="submit" class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition-colors">
+                            Save PIN Settings
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Reset Confirmation Modal -->
+    <div id="resetConfirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6">
+            <div class="flex items-center gap-3 text-rose-600 mb-3">
+                <div class="p-2.5 bg-rose-50 rounded-xl">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                    </svg>
+                </div>
+                <h3 class="text-lg font-bold text-slate-900">Clear All Debt Records?</h3>
+            </div>
+            <p class="text-sm text-slate-600 mb-6">
+                This will erase all recorded payment entries and reset the tracker back to defaults. This action cannot be undone.
+            </p>
+            <div class="flex items-center justify-end gap-3">
+                <button type="button" id="cancelResetBtn" class="px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
+                    Cancel
+                </button>
+                <button type="button" id="confirmResetBtn" class="px-4 py-2.5 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-sm transition-colors">
+                    Yes, Clear Everything
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Protected Application Shell -->
+    <div id="appShell" class="flex-1 flex flex-col">
+
+        <!-- Top Navigation Header -->
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">Debt Collection & Waterfall Tracker</h1>
+                        <p id="headerDebtorSubtitle" class="text-xs sm:text-sm text-slate-500">Debtor: Customer / Debtor • Target Rp 30.000.000/mo</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="loadDemoBtn" type="button" class="px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
+                        Load Demo Data
+                    </button>
+                    <button id="exportCsvBtn" type="button" class="px-3.5 py-2 text-xs sm:text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                        </svg>
+                        Export CSV
+                    </button>
+                    <button id="pinSettingsBtn" type="button" class="px-3.5 py-2 text-xs sm:text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-colors flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>
+                        </svg>
+                        <span id="pinSettingsBtnLabel">PIN Settings</span>
+                    </button>
+                    <button id="lockNowBtn" type="button" class="px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-slate-800 hover:bg-slate-900 rounded-xl shadow-sm transition-colors flex items-center gap-1.5">
+                        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                        </svg>
+                        Lock Now
+                    </button>
+                    <button id="openResetModalBtn" type="button" class="px-3.5 py-2 text-xs sm:text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors">
+                        Reset
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Dashboard Container -->
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+            <!-- Top KPI Summary Cards -->
+            <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- Card 1: Total Debt Due -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Debt Due</span>
+                        <span class="p-2 bg-slate-100 text-slate-700 rounded-xl">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+                            </svg>
+                        </span>
+                    </div>
+                    <div class="mt-3" data-sensitive>
+                        <div id="kpiTotalDebtDue" class="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">Rp 150.000.000</div>
+                        <p id="kpiEstimatedSchedule" class="text-xs text-slate-500 mt-1.5">Est. 5 commitment months</p>
+                    </div>
+                </div>
+
+                <!-- Card 2: Total Paid / Collected -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Collected</span>
+                        <span class="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </span>
+                    </div>
+                    <div class="mt-3" data-sensitive>
+                        <div class="flex items-baseline justify-between gap-2">
+                            <span id="kpiTotalCollected" class="text-xl sm:text-2xl font-bold text-emerald-700 tabular-nums">Rp 0</span>
+                            <span id="kpiOverallPercent" class="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full tabular-nums">0%</span>
+                        </div>
+                        <div class="w-full bg-slate-100 rounded-full h-1.5 mt-2 overflow-hidden">
+                            <div id="kpiOverallProgressBar" class="bg-emerald-500 h-1.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+                        </div>
+                        <p id="kpiTotalPaymentsCount" class="text-xs text-slate-500 mt-1.5">Across 0 installment(s)</p>
+                    </div>
+                </div>
+
+                <!-- Card 3: Remaining Debt Balance -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Remaining Debt Balance</span>
+                        <span class="p-2 bg-rose-50 text-rose-600 rounded-xl">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                        </span>
+                    </div>
+                    <div class="mt-3" data-sensitive>
+                        <div id="kpiRemainingDebt" class="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">Rp 150.000.000</div>
+                        <p id="kpiRemainingSubtext" class="text-xs text-slate-500 mt-1.5">Unpaid principal remaining</p>
+                    </div>
+                </div>
+
+                <!-- Card 4: Monthly Commitment & Active Month Status -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Monthly Commitment</span>
+                        <span class="p-2 bg-amber-50 text-amber-600 rounded-xl">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                            </svg>
+                        </span>
+                    </div>
+                    <div class="mt-3" data-sensitive>
+                        <div class="flex items-baseline justify-between gap-2">
+                            <span id="kpiActiveMonth" class="text-lg sm:text-xl font-bold text-slate-900">Aug 2026</span>
+                            <span id="kpiActiveStatusBadge" class="text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">Unpaid</span>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-1.5 tabular-nums">
+                            Active month due: <span id="kpiActiveRemaining" class="font-semibold text-amber-700">Rp 30.000.000</span>
+                        </p>
+                        <p id="kpiMonthsProgressText" class="text-[11px] text-slate-500 mt-0.5 tabular-nums">0 of 5 months completed</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Configuration & Payment Entry Grid -->
+            <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+                <!-- Left: Debt & Commitment Settings -->
+                <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+                    <div class="flex items-center gap-2.5 pb-4 border-b border-slate-100">
+                        <div class="p-2 bg-slate-100 text-slate-700 rounded-xl">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <h2 class="text-base font-bold text-slate-900">Debt & Monthly Commitment Setup</h2>
+                            <p class="text-xs text-slate-500">Define total debt due and monthly installment quota</p>
+                        </div>
+                    </div>
+
+                    <form id="commitmentSettingsForm" class="mt-4 space-y-4">
+                        <div>
+                            <label for="debtorNameInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Debtor / Customer Name</label>
+                            <input type="text" id="debtorNameInput" placeholder="e.g., Budi Santoso"
+                                class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                        </div>
+
+                        <div>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label for="totalDebtDueInput" class="block text-xs font-semibold text-slate-700">Total Debt / Total Due (IDR)</label>
+                                <div class="flex items-center gap-1">
+                                    <button type="button" data-preset-total="60000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600">60M</button>
+                                    <button type="button" data-preset-total="100000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600">100M</button>
+                                    <button type="button" data-preset-total="150000000" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600">150M</button>
+                                </div>
+                            </div>
+                            <div class="relative">
+                                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">Rp</span>
+                                <input type="text" id="totalDebtDueInput" inputmode="numeric" placeholder="150.000.000"
+                                    class="w-full pl-10 pr-3.5 py-2.5 text-sm font-semibold tabular-nums bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <label for="monthlyCommitmentInput" class="block text-xs font-semibold text-slate-700">Monthly Quota (IDR)</label>
+                                    <div class="flex items-center gap-1">
+                                        <button type="button" data-preset-monthly="15000000" class="text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600">15M</button>
+                                        <button type="button" data-preset-monthly="30000000" class="text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600">30M</button>
+                                    </div>
+                                </div>
+                                <div class="relative">
+                                    <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">Rp</span>
+                                    <input type="text" id="monthlyCommitmentInput" inputmode="numeric" placeholder="30.000.000"
+                                        class="w-full pl-10 pr-3 py-2.5 text-sm font-semibold tabular-nums bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label for="startMonthInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Starting Month</label>
+                                <input type="month" id="startMonthInput"
+                                    class="w-full px-3.5 py-2.5 text-sm font-medium bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                            </div>
+                        </div>
+
+                        <button type="submit" class="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl shadow-sm transition-colors">
+                            Save Settings & Recalculate
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Right: Record Installment Payment Form -->
+                <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center gap-2.5 pb-4 border-b border-slate-100">
+                            <div class="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <h2 class="text-base font-bold text-slate-900">Record Installment Payment</h2>
+                                <p class="text-xs text-slate-500">Excess over monthly commitment automatically rolls into the next month</p>
+                            </div>
+                        </div>
+
+                        <form id="paymentEntryForm" class="mt-4 space-y-4">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="paymentDateInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Payment Date</label>
+                                    <input type="date" id="paymentDateInput" required
+                                        class="w-full px-3.5 py-2.5 text-sm font-medium bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                                </div>
+
+                                <div>
+                                    <label for="paymentAmountInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Nominal Paid (IDR)</label>
+                                    <div class="relative">
+                                        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">Rp</span>
+                                        <input type="text" id="paymentAmountInput" inputmode="numeric" placeholder="e.g., 15.000.000" required
+                                            class="w-full pl-10 pr-3.5 py-2.5 text-sm font-bold tabular-nums bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="paymentTargetMonth" class="block text-xs font-semibold text-slate-700 mb-1.5">Payment For Which Month</label>
+                                    <select id="paymentTargetMonth"
+                                        class="w-full px-3.5 py-2.5 text-sm font-medium bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                                        <option value="AUTO">Auto Waterfall (Oldest Unpaid First)</option>
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label for="paymentNoteInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Reference / Note (Optional)</label>
+                                    <input type="text" id="paymentNoteInput" placeholder="e.g., BCA Transfer #2"
+                                        class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                                </div>
+                            </div>
+
+                            <!-- Live Waterfall Preview Box -->
+                            <div id="livePreviewBox" class="hidden rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-3.5 space-y-2" data-sensitive>
+                                <div class="flex items-center justify-between text-xs font-bold text-emerald-900">
+                                    <span>Live Allocation Preview</span>
+                                    <span>New Remaining Debt: <strong id="livePreviewRemainingDebt" class="tabular-nums">Rp 0</strong></span>
+                                </div>
+                                <div id="livePreviewSplits" class="divide-y divide-emerald-200/50"></div>
+                            </div>
+
+                            <button type="submit" class="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-sm font-semibold rounded-xl shadow-sm transition-colors">
+                                + Add Installment Payment
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Monthly Commitment Summary Table -->
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900">Monthly Commitment & Waterfall Summary</h2>
+                        <p class="text-xs sm:text-sm text-slate-500">Progressive breakdown showing how installments settle each month and deduct from total due</p>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                <th class="py-3.5 px-4 sm:px-6">Commitment Month</th>
+                                <th class="py-3.5 px-4">Monthly Target</th>
+                                <th class="py-3.5 px-4">Total Paid</th>
+                                <th class="py-3.5 px-4">Month Remaining</th>
+                                <th class="py-3.5 px-4">Debt Remaining After Month</th>
+                                <th class="py-3.5 px-4">Progress</th>
+                                <th class="py-3.5 px-4">Status</th>
+                                <th class="py-3.5 px-4 sm:px-6">Installments Applied</th>
+                            </tr>
+                        </thead>
+                        <tbody id="monthlySummaryBody" data-sensitive class="divide-y divide-slate-100 text-sm"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Payment Transaction Log -->
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900">Payment Transaction Log</h2>
+                        <p class="text-xs sm:text-sm text-slate-500">Chronological ledger of cash received, waterfall split, and running debt balance</p>
+                    </div>
+                    <span id="logCountBadge" class="text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1 rounded-full self-start sm:self-auto">
+                        0 Transactions
+                    </span>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                <th class="py-3.5 px-4 sm:px-6">Payment Date</th>
+                                <th class="py-3.5 px-4">Nominal Paid (IDR)</th>
+                                <th class="py-3.5 px-4">Target Selection</th>
+                                <th class="py-3.5 px-4">Waterfall Allocation Breakdown</th>
+                                <th class="py-3.5 px-4">Running Debt Balance</th>
+                                <th class="py-3.5 px-4">Note</th>
+                                <th class="py-3.5 px-4 sm:px-6 text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="transactionLogBody" data-sensitive class="divide-y divide-slate-100 text-sm"></tbody>
+                    </table>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- Footer -->
+        <footer class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400">
+            Data is automatically saved in your browser's local storage. Export to CSV anytime for backup.
+        </footer>
+
+    </div>
+
+    <script>
+        /**
+         * Debt Collection & Installment Waterfall Tracker
+         * Self-contained IDR debt installment & PIN lock application.
+         */
+
+        const STORAGE_KEY = 'idr_debt_waterfall_tracker_v1';
+        const PIN_HASH_KEY = 'debt_tracker_pin_hash';
+        const PIN_META_KEY = 'debt_tracker_pin_meta';
+        const AUTO_LOCK_MS = 5 * 60 * 1000;
+
+        const DEFAULT_STATE = {
+            debtorName: 'Customer / Debtor',
+            totalDebtDue: 150000000,
+            monthlyCommitment: 30000000,
+            startMonth: '2026-08',
+            payments: []
+        };
+
+        let appState = loadState();
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return { ...DEFAULT_STATE, payments: [] };
+                const parsed = JSON.parse(raw);
+                return {
+                    debtorName: parsed.debtorName || DEFAULT_STATE.debtorName,
+                    totalDebtDue: Number(parsed.totalDebtDue) > 0 ? Number(parsed.totalDebtDue) : DEFAULT_STATE.totalDebtDue,
+                    monthlyCommitment: Number(parsed.monthlyCommitment) > 0 ? Number(parsed.monthlyCommitment) : DEFAULT_STATE.monthlyCommitment,
+                    startMonth: /^\d{4}-\d{2}$/.test(parsed.startMonth) ? parsed.startMonth : DEFAULT_STATE.startMonth,
+                    payments: Array.isArray(parsed.payments) ? parsed.payments : []
+                };
+            } catch (err) {
+                console.error('Failed to load state:', err);
+                return { ...DEFAULT_STATE, payments: [] };
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (err) {
+                console.error('Failed to save state:', err);
+                showToast('Warning: Could not save data to browser storage.', 'error');
+            }
+        }
+
+        // ==========================================
+        // PIN SECURITY, HASHING & LOCK ENGINE
+        // ==========================================
+
+        const pinSession = {
+            isUnlocked: false,
+            mode: 'UNLOCK',
+            buffer: '',
+            firstEntry: '',
+            inactivityTimer: null
+        };
+
+        function getPinMeta() {
+            try {
+                const raw = localStorage.getItem(PIN_META_KEY);
+                if (!raw) return { length: 4, autoLock: true, skipped: false };
+                const parsed = JSON.parse(raw);
+                return {
+                    length: Number(parsed.length) >= 4 && Number(parsed.length) <= 6 ? Number(parsed.length) : 4,
+                    autoLock: parsed.autoLock !== false,
+                    skipped: Boolean(parsed.skipped)
+                };
+            } catch {
+                return { length: 4, autoLock: true, skipped: false };
+            }
+        }
+
+        function savePinMeta(meta) {
+            try {
+                localStorage.setItem(PIN_META_KEY, JSON.stringify(meta));
+            } catch (err) {
+                console.error('Failed to save PIN metadata:', err);
+            }
+        }
+
+        function getStoredPinHash() {
+            try {
+                return localStorage.getItem(PIN_HASH_KEY) || '';
+            } catch {
+                return '';
+            }
+        }
+
+        async function hashPin(pinStr) {
+            const salted = `debt_waterfall_salt_v1::${pinStr}`;
+            try {
+                if (window.crypto && window.crypto.subtle && window.isSecureContext) {
+                    const encoder = new TextEncoder();
+                    const data = encoder.encode(salted);
+                    const digest = await window.crypto.subtle.digest('SHA-256', data);
+                    const hex = Array.from(new Uint8Array(digest))
+                        .map(b => b.toString(16).padStart(2, '0'))
+                        .join('');
+                    return `sha256:${hex}`;
+                }
+            } catch (err) {
+                // Fallback for local file:// origins
+            }
+            let h1 = 0x811c9dc5;
+            let h2 = 0x01000193;
+            for (let i = 0; i < salted.length; i++) {
+                const ch = salted.charCodeAt(i);
+                h1 ^= ch;
+                h1 = Math.imul(h1, 0x01000193);
+                h2 ^= (ch + i);
+                h2 = Math.imul(h2, 0x85ebca6b);
+            }
+            return `fb:${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+        }
+
+        function triggerPinShake(errorMessage) {
+            const card = document.getElementById('pinCard');
+            const errEl = document.getElementById('pinErrorMsg');
+            errEl.textContent = errorMessage;
+            card.classList.remove('animate-pin-shake');
+            void card.offsetWidth;
+            card.classList.add('animate-pin-shake');
+            pinSession.buffer = '';
+            renderPinDots();
+        }
+
+        function renderPinDots() {
+            const dotsRow = document.getElementById('pinDotsRow');
+            const meta = getPinMeta();
+            const displaySlots = pinSession.mode === 'UNLOCK' ? meta.length : 6;
+
+            dotsRow.innerHTML = '';
+            for (let i = 0; i < displaySlots; i++) {
+                const filled = i < pinSession.buffer.length;
+                const isOptionalSlot = pinSession.mode !== 'UNLOCK' && i >= 4;
+                const dot = document.createElement('span');
+                dot.className = filled
+                    ? 'w-3.5 h-3.5 rounded-full bg-emerald-600 scale-110 transition-all duration-150 shadow-sm'
+                    : isOptionalSlot
+                        ? 'w-3 h-3 rounded-full border border-dashed border-slate-300 bg-slate-50 transition-all duration-150'
+                        : 'w-3.5 h-3.5 rounded-full border-2 border-slate-300 bg-white transition-all duration-150';
+                dotsRow.appendChild(dot);
+            }
+        }
+
+        function updateLockScreenUI() {
+            const overlay = document.getElementById('pinLockOverlay');
+            const titleEl = document.getElementById('pinScreenTitle');
+            const subEl = document.getElementById('pinScreenSubtitle');
+            const submitBtn = document.getElementById('pinSubmitBtn');
+            const skipBtn = document.getElementById('pinSkipSetupBtn');
+            const iconBadge = document.getElementById('pinIconBadge');
+
+            if (pinSession.isUnlocked) {
+                document.body.classList.remove('app-locked');
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+                return;
+            }
+
+            document.body.classList.add('app-locked');
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+
+            if (pinSession.mode === 'SETUP_NEW') {
+                iconBadge.className = 'w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-600/20 mb-4';
+                titleEl.textContent = 'Set Access PIN';
+                subEl.textContent = 'Create a 4 to 6-digit PIN to protect your debt figures';
+                submitBtn.textContent = 'Continue';
+                skipBtn.classList.remove('hidden');
+            } else if (pinSession.mode === 'SETUP_CONFIRM') {
+                iconBadge.className = 'w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-600/20 mb-4';
+                titleEl.textContent = 'Confirm Access PIN';
+                subEl.textContent = `Re-enter your ${pinSession.firstEntry.length}-digit PIN to confirm`;
+                submitBtn.textContent = 'Save & Unlock';
+                skipBtn.classList.add('hidden');
+            } else {
+                const meta = getPinMeta();
+                iconBadge.className = 'w-14 h-14 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-lg shadow-emerald-600/20 mb-4';
+                titleEl.textContent = 'Tracker Locked';
+                subEl.textContent = `Enter your ${meta.length}-digit access PIN to view figures`;
+                submitBtn.textContent = 'Unlock Tracker';
+                skipBtn.classList.add('hidden');
+            }
+
+            renderPinDots();
+        }
+
+        function lockApp(reasonMessage = '') {
+            const storedHash = getStoredPinHash();
+            if (!storedHash) {
+                pinSession.isUnlocked = false;
+                pinSession.mode = 'SETUP_NEW';
+                pinSession.buffer = '';
+                pinSession.firstEntry = '';
+                document.getElementById('pinErrorMsg').textContent = '';
+                updateLockScreenUI();
+                return;
+            }
+
+            pinSession.isUnlocked = false;
+            pinSession.mode = 'UNLOCK';
+            pinSession.buffer = '';
+            pinSession.firstEntry = '';
+            document.getElementById('pinErrorMsg').textContent = reasonMessage;
+            updateLockScreenUI();
+            clearTimeout(pinSession.inactivityTimer);
+        }
+
+        function unlockApp() {
+            pinSession.isUnlocked = true;
+            pinSession.buffer = '';
+            pinSession.firstEntry = '';
+            document.getElementById('pinErrorMsg').textContent = '';
+            updateLockScreenUI();
+            updateHeaderPinIndicators();
+            resetInactivityTimer();
+        }
+
+        function resetInactivityTimer() {
+            clearTimeout(pinSession.inactivityTimer);
+            const meta = getPinMeta();
+            const storedHash = getStoredPinHash();
+            if (!pinSession.isUnlocked || !meta.autoLock || !storedHash) return;
+
+            pinSession.inactivityTimer = setTimeout(() => {
+                lockApp('Locked automatically after 5 minutes of inactivity.');
+            }, AUTO_LOCK_MS);
+        }
+
+        async function handlePinSubmit() {
+            const code = pinSession.buffer;
+
+            if (pinSession.mode === 'SETUP_NEW') {
+                if (code.length < 4 || code.length > 6) {
+                    triggerPinShake('Please enter 4 to 6 digits for your new PIN.');
+                    return;
+                }
+                pinSession.firstEntry = code;
+                pinSession.buffer = '';
+                pinSession.mode = 'SETUP_CONFIRM';
+                document.getElementById('pinErrorMsg').textContent = '';
+                updateLockScreenUI();
+                return;
+            }
+
+            if (pinSession.mode === 'SETUP_CONFIRM') {
+                if (code !== pinSession.firstEntry) {
+                    pinSession.mode = 'SETUP_NEW';
+                    pinSession.firstEntry = '';
+                    triggerPinShake('PINs did not match. Please create your PIN again.');
+                    updateLockScreenUI();
+                    return;
+                }
+                const hashed = await hashPin(code);
+                localStorage.setItem(PIN_HASH_KEY, hashed);
+                const prevMeta = getPinMeta();
+                savePinMeta({ ...prevMeta, length: code.length, skipped: false });
+                unlockApp();
+                showToast(`Access PIN (${code.length} digits) set and tracker unlocked.`);
+                return;
+            }
+
+            if (code.length < 4) {
+                triggerPinShake('Please enter your complete PIN.');
+                return;
+            }
+            const storedHash = getStoredPinHash();
+            const candidateHash = await hashPin(code);
+            if (candidateHash === storedHash) {
+                unlockApp();
+            } else {
+                triggerPinShake('Incorrect PIN. Please try again.');
+            }
+        }
+
+        async function handlePinDigitInput(digit) {
+            if (pinSession.isUnlocked) return;
+            const meta = getPinMeta();
+            const maxLen = pinSession.mode === 'UNLOCK' ? meta.length : 6;
+            if (pinSession.buffer.length >= maxLen) return;
+
+            pinSession.buffer += String(digit);
+            document.getElementById('pinErrorMsg').textContent = '';
+            renderPinDots();
+
+            if (pinSession.mode === 'UNLOCK' && pinSession.buffer.length === meta.length) {
+                await handlePinSubmit();
+            } else if (pinSession.mode === 'SETUP_CONFIRM' && pinSession.buffer.length === pinSession.firstEntry.length) {
+                await handlePinSubmit();
+            }
+        }
+
+        function handlePinBackspace() {
+            if (pinSession.isUnlocked || pinSession.buffer.length === 0) return;
+            pinSession.buffer = pinSession.buffer.slice(0, -1);
+            document.getElementById('pinErrorMsg').textContent = '';
+            renderPinDots();
+        }
+
+        function handlePinClear() {
+            if (pinSession.isUnlocked) return;
+            pinSession.buffer = '';
+            document.getElementById('pinErrorMsg').textContent = '';
+            renderPinDots();
+        }
+
+        function updateHeaderPinIndicators() {
+            const hasPin = Boolean(getStoredPinHash());
+            const labelEl = document.getElementById('pinSettingsBtnLabel');
+            const lockBtn = document.getElementById('lockNowBtn');
+            if (hasPin) {
+                labelEl.textContent = 'Change / Remove PIN';
+                lockBtn.innerHTML = `
+                    <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                    </svg>
+                    Lock Now
+                `;
+            } else {
+                labelEl.textContent = 'Set PIN';
+                lockBtn.innerHTML = `
+                    <svg class="w-4 h-4 text-amber-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                    </svg>
+                    Set & Lock PIN
+                `;
+            }
+        }
+
+        function initPinGateOnBoot() {
+            const storedHash = getStoredPinHash();
+            const meta = getPinMeta();
+
+            if (storedHash) {
+                pinSession.isUnlocked = false;
+                pinSession.mode = 'UNLOCK';
+                pinSession.buffer = '';
+                updateLockScreenUI();
+            } else if (!meta.skipped) {
+                pinSession.isUnlocked = false;
+                pinSession.mode = 'SETUP_NEW';
+                pinSession.buffer = '';
+                updateLockScreenUI();
+            } else {
+                unlockApp();
+            }
+            updateHeaderPinIndicators();
+        }
+
+        // ==========================================
+        // DATE & CURRENCY FORMATTING HELPERS
+        // ==========================================
+
+        function formatIDR(amount) {
+            const num = Math.round(Number(amount) || 0);
+            return 'Rp ' + num.toLocaleString('id-ID');
+        }
+
+        function parseIDRInput(rawStr) {
+            const digits = String(rawStr || '').replace(/\D/g, '');
+            return digits ? parseInt(digits, 10) : 0;
+        }
+
+        function formatDigitsWithDots(num) {
+            const clean = Math.round(Number(num) || 0);
+            return clean > 0 ? clean.toLocaleString('id-ID') : '';
+        }
+
+        function addMonths(ymStr, offset) {
+            const [y, m] = ymStr.split('-').map(Number);
+            const date = new Date(y, (m - 1) + offset, 1);
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            return `${year}-${month}`;
+        }
+
+        function formatMonthLabel(ymStr) {
+            if (!ymStr || !/^\d{4}-\d{2}$/.test(ymStr)) return ymStr || '-';
+            const [y, m] = ymStr.split('-').map(Number);
+            const date = new Date(y, m - 1, 1);
+            return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+        }
+
+        function formatDateDisplay(isoDate) {
+            if (!isoDate) return '-';
+            const [y, m, d] = isoDate.split('-').map(Number);
+            const date = new Date(y, m - 1, d);
+            return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const bgClass = type === 'error' ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white';
+            toast.className = `${bgClass} px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium pointer-events-auto transition-all duration-300`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        // ==========================================
+        // WATERFALL ALLOCATION & DEBT ENGINE
+        // ==========================================
+
+        function calculateWaterfall(state = appState, extraPayment = null) {
+            const totalDue = Math.max(1, Number(state.totalDebtDue) || 150000000);
+            const monthlyCap = Math.max(1, Number(state.monthlyCommitment) || 30000000);
+            const startMonth = state.startMonth || '2026-08';
+
+            const scheduledMonthsCount = Math.max(1, Math.ceil(totalDue / monthlyCap));
+            const monthsMap = new Map();
+
+            const ensureMonthBucket = (ym, indexHint = null) => {
+                if (!monthsMap.has(ym)) {
+                    const idx = indexHint !== null ? indexHint : monthsMap.size;
+                    const priorScheduled = idx * monthlyCap;
+                    const remainingPrincipalForMonth = Math.max(0, totalDue - priorScheduled);
+                    const target = idx < scheduledMonthsCount
+                        ? Math.min(monthlyCap, remainingPrincipalForMonth)
+                        : monthlyCap;
+
+                    monthsMap.set(ym, {
+                        month: ym,
+                        label: formatMonthLabel(ym),
+                        target,
+                        paid: 0,
+                        installments: []
+                    });
+                }
+                return monthsMap.get(ym);
+            };
+
+            for (let i = 0; i < scheduledMonthsCount; i++) {
+                ensureMonthBucket(addMonths(startMonth, i), i);
+            }
+
+            const allPayments = [...(state.payments || [])];
+            if (extraPayment && Number(extraPayment.amount) > 0) {
+                allPayments.push({ ...extraPayment, isPreview: true });
+            }
+
+            allPayments.sort((a, b) => {
+                if (a.date !== b.date) return a.date.localeCompare(b.date);
+                return (a.createdAt || 0) - (b.createdAt || 0);
+            });
+
+            let cumulativeCollected = 0;
+            const enrichedTransactions = [];
+            let previewResult = null;
+
+            for (const tx of allPayments) {
+                let remainingToAllocate = Number(tx.amount) || 0;
+                const splits = [];
+
+                let cursorMonth = tx.targetMonth && tx.targetMonth !== 'AUTO'
+                    ? tx.targetMonth
+                    : startMonth;
+
+                if (cursorMonth < startMonth) cursorMonth = startMonth;
+
+                let safetyCounter = 0;
+                while (remainingToAllocate > 0 && safetyCounter < 120) {
+                    safetyCounter++;
+                    const bucket = ensureMonthBucket(cursorMonth);
+                    const spaceLeft = Math.max(0, bucket.target - bucket.paid);
+
+                    if (spaceLeft > 0) {
+                        const applied = Math.min(remainingToAllocate, spaceLeft);
+                        bucket.paid += applied;
+                        remainingToAllocate -= applied;
+
+                        if (!tx.isPreview) {
+                            bucket.installments.push({
+                                date: tx.date,
+                                amount: applied
+                            });
+                        }
+                        splits.push({
+                            month: cursorMonth,
+                            label: bucket.label,
+                            amount: applied
+                        });
+                    } else if (bucket.target === 0 && remainingToAllocate > 0) {
+                        bucket.paid += remainingToAllocate;
+                        if (!tx.isPreview) {
+                            bucket.installments.push({
+                                date: tx.date,
+                                amount: remainingToAllocate
+                            });
+                        }
+                        splits.push({
+                            month: cursorMonth,
+                            label: bucket.label,
+                            amount: remainingToAllocate
+                        });
+                        remainingToAllocate = 0;
+                    }
+
+                    if (remainingToAllocate > 0) {
+                        cursorMonth = addMonths(cursorMonth, 1);
+                    }
+                }
+
+                cumulativeCollected += Number(tx.amount) || 0;
+                const remainingDebtAfter = Math.max(0, totalDue - cumulativeCollected);
+
+                const record = {
+                    ...tx,
+                    splits,
+                    remainingDebtAfter
+                };
+
+                if (tx.isPreview) {
+                    previewResult = record;
+                } else {
+                    enrichedTransactions.push(record);
+                }
+            }
+
+            const sortedMonths = Array.from(monthsMap.values()).sort((a, b) => a.month.localeCompare(b.month));
+            let runningMonthCollected = 0;
+            for (const m of sortedMonths) {
+                runningMonthCollected += m.paid;
+                m.remaining = Math.max(0, m.target - m.paid);
+                m.remainingDebtAfterMonth = Math.max(0, totalDue - runningMonthCollected);
+                m.percent = m.target > 0 ? Math.min(100, Math.round((m.paid / m.target) * 100)) : 100;
+            }
+
+            const activeMonthObj = sortedMonths.find(m => m.paid < m.target) || sortedMonths[sortedMonths.length - 1];
+            const completedMonthsCount = sortedMonths.filter(m => m.target > 0 && m.paid >= m.target).length;
+
+            return {
+                totalDue,
+                monthlyCap,
+                scheduledMonthsCount,
+                totalCollected: cumulativeCollected,
+                remainingDebt: Math.max(0, totalDue - cumulativeCollected),
+                months: sortedMonths,
+                transactions: enrichedTransactions,
+                activeMonth: activeMonthObj,
+                completedMonthsCount,
+                previewResult
+            };
+        }
+
+        // ==========================================
+        // DOM RENDERING & LIVE PREVIEW
+        // ==========================================
+
+        function populateMonthDropdowns(months) {
+            const selectEl = document.getElementById('paymentTargetMonth');
+            if (!selectEl) return;
+            const previousVal = selectEl.value;
+
+            selectEl.innerHTML = `<option value="AUTO">Auto Waterfall (Oldest Unpaid First)</option>`;
+            months.forEach((m, idx) => {
+                const statusTag = m.paid >= m.target ? 'Settled' : `${formatIDR(m.remaining)} left`;
+                const opt = document.createElement('option');
+                opt.value = m.month;
+                opt.textContent = `Month ${idx + 1}: ${m.label} (${statusTag})`;
+                selectEl.appendChild(opt);
+            });
+
+            if (Array.from(selectEl.options).some(o => o.value === previousVal)) {
+                selectEl.value = previousVal;
+            }
+        }
+
+        function updateLivePreview() {
+            const previewBox = document.getElementById('livePreviewBox');
+            const previewList = document.getElementById('livePreviewSplits');
+            const previewDebtEl = document.getElementById('livePreviewRemainingDebt');
+            const amountInput = document.getElementById('paymentAmountInput');
+            const dateInput = document.getElementById('paymentDateInput');
+            const targetSelect = document.getElementById('paymentTargetMonth');
+
+            if (!previewBox || !amountInput) return;
+
+            const amount = parseIDRInput(amountInput.value);
+            if (amount <= 0) {
+                previewBox.classList.add('hidden');
+                return;
+            }
+
+            const sim = calculateWaterfall(appState, {
+                date: dateInput.value || new Date().toISOString().slice(0, 10),
+                amount,
+                targetMonth: targetSelect.value,
+                createdAt: Date.now() + 999999
+            });
+
+            if (sim.previewResult) {
+                previewBox.classList.remove('hidden');
+                previewList.innerHTML = sim.previewResult.splits.map(s => `
+                    <div class="flex items-center justify-between text-xs py-1">
+                        <span class="font-medium text-slate-700">${s.label}</span>
+                        <span class="font-bold text-emerald-700 tabular-nums">+ ${formatIDR(s.amount)}</span>
+                    </div>
+                `).join('');
+                if (previewDebtEl) {
+                    previewDebtEl.textContent = formatIDR(sim.previewResult.remainingDebtAfter);
+                }
+            }
+        }
+
+        function renderApp() {
+            const debtorInput = document.getElementById('debtorNameInput');
+            const totalDueInput = document.getElementById('totalDebtDueInput');
+            const monthlyInput = document.getElementById('monthlyCommitmentInput');
+            const startMonthInput = document.getElementById('startMonthInput');
+            const headerSubtitle = document.getElementById('headerDebtorSubtitle');
+
+            if (debtorInput && document.activeElement !== debtorInput) {
+                debtorInput.value = appState.debtorName;
+            }
+            if (totalDueInput && document.activeElement !== totalDueInput) {
+                totalDueInput.value = formatDigitsWithDots(appState.totalDebtDue);
+            }
+            if (monthlyInput && document.activeElement !== monthlyInput) {
+                monthlyInput.value = formatDigitsWithDots(appState.monthlyCommitment);
+            }
+            if (startMonthInput && document.activeElement !== startMonthInput) {
+                startMonthInput.value = appState.startMonth;
+            }
+            if (headerSubtitle) {
+                headerSubtitle.textContent = `Debtor: ${appState.debtorName} • Target ${formatIDR(appState.monthlyCommitment)}/mo`;
+            }
+
+            const summary = calculateWaterfall(appState);
+
+            const overallPct = summary.totalDue > 0
+                ? Math.min(100, Math.round((summary.totalCollected / summary.totalDue) * 100))
+                : 0;
+
+            document.getElementById('kpiTotalDebtDue').textContent = formatIDR(summary.totalDue);
+            document.getElementById('kpiEstimatedSchedule').textContent = `Est. ${summary.scheduledMonthsCount} commitment month(s)`;
+
+            document.getElementById('kpiTotalCollected').textContent = formatIDR(summary.totalCollected);
+            document.getElementById('kpiOverallPercent').textContent = `${overallPct}%`;
+            document.getElementById('kpiOverallProgressBar').style.width = `${overallPct}%`;
+            document.getElementById('kpiTotalPaymentsCount').textContent = `Across ${summary.transactions.length} installment(s)`;
+
+            document.getElementById('kpiRemainingDebt').textContent = formatIDR(summary.remainingDebt);
+            document.getElementById('kpiRemainingSubtext').textContent = summary.remainingDebt === 0
+                ? 'Debt settled in full!'
+                : 'Unpaid principal remaining';
+
+            if (summary.activeMonth) {
+                document.getElementById('kpiActiveMonth').textContent = summary.activeMonth.label;
+                document.getElementById('kpiActiveRemaining').textContent = formatIDR(summary.activeMonth.remaining);
+                const badge = document.getElementById('kpiActiveStatusBadge');
+                if (summary.activeMonth.paid >= summary.activeMonth.target) {
+                    badge.textContent = 'Completed';
+                    badge.className = 'text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+                } else if (summary.activeMonth.paid > 0) {
+                    badge.textContent = 'Partial';
+                    badge.className = 'text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
+                } else {
+                    badge.textContent = 'Unpaid';
+                    badge.className = 'text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-700';
+                }
+            }
+            document.getElementById('kpiMonthsProgressText').textContent = `${summary.completedMonthsCount} of ${summary.scheduledMonthsCount} months completed`;
+
+            populateMonthDropdowns(summary.months);
+
+            const monthlyBody = document.getElementById('monthlySummaryBody');
+            if (monthlyBody) {
+                monthlyBody.innerHTML = summary.months.map((m, idx) => {
+                    let statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">Unpaid</span>`;
+                    if (m.paid >= m.target && m.target > 0) {
+                        statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Paid in Full</span>`;
+                    } else if (m.paid > 0) {
+                        statusBadge = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Partial (${m.percent}%)</span>`;
+                    }
+
+                    const installmentChips = m.installments.length > 0
+                        ? m.installments.map(inst => `
+                            <span class="inline-block text-[11px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md mr-1 mb-1 tabular-nums">
+                                ${formatDateDisplay(inst.date)}: <strong>${formatIDR(inst.amount)}</strong>
+                            </span>
+                        `).join('')
+                        : `<span class="text-xs text-slate-400 italic">No installments yet</span>`;
+
+                    return `
+                        <tr class="hover:bg-slate-50/70 transition-colors">
+                            <td class="py-3.5 px-4 sm:px-6 font-semibold text-slate-900">
+                                <div>${m.label}</div>
+                                <div class="text-[11px] font-normal text-slate-400">Month #${idx + 1}</div>
+                            </td>
+                            <td class="py-3.5 px-4 tabular-nums text-slate-700 font-medium">${formatIDR(m.target)}</td>
+                            <td class="py-3.5 px-4 tabular-nums font-bold text-emerald-700">${formatIDR(m.paid)}</td>
+                            <td class="py-3.5 px-4 tabular-nums text-slate-700">${formatIDR(m.remaining)}</td>
+                            <td class="py-3.5 px-4 tabular-nums font-semibold text-slate-800">${formatIDR(m.remainingDebtAfterMonth)}</td>
+                            <td class="py-3.5 px-4 min-w-[140px]">
+                                <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                                    <div class="bg-emerald-500 h-2 rounded-full transition-all" style="width: ${m.percent}%"></div>
+                                </div>
+                                <div class="text-[11px] text-slate-500 mt-1 tabular-nums">${m.percent}% settled</div>
+                            </td>
+                            <td class="py-3.5 px-4">${statusBadge}</td>
+                            <td class="py-3.5 px-4 sm:px-6 max-w-xs">${installmentChips}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            const logBody = document.getElementById('transactionLogBody');
+            const logBadge = document.getElementById('logCountBadge');
+            if (logBadge) {
+                logBadge.textContent = `${summary.transactions.length} Transaction${summary.transactions.length === 1 ? '' : 's'}`;
+            }
+
+            if (logBody) {
+                if (summary.transactions.length === 0) {
+                    logBody.innerHTML = `
+                        <tr>
+                            <td colspan="7" class="py-10 px-6 text-center text-sm text-slate-400">
+                                No payments recorded yet. Add an installment above or click <strong>Load Demo Data</strong> to preview.
+                            </td>
+                        </tr>
+                    `;
+                } else {
+                    logBody.innerHTML = summary.transactions.map(tx => {
+                        const splitBadges = tx.splits.map(s => `
+                            <span class="inline-flex items-center gap-1 text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200/80 px-2 py-0.5 rounded-lg mr-1 mb-1 tabular-nums">
+                                <span>${s.label}:</span>
+                                <strong>${formatIDR(s.amount)}</strong>
+                            </span>
+                        `).join('');
+
+                        const targetLabel = !tx.targetMonth || tx.targetMonth === 'AUTO'
+                            ? 'Auto Waterfall'
+                            : formatMonthLabel(tx.targetMonth);
+
+                        return `
+                            <tr class="hover:bg-slate-50/70 transition-colors">
+                                <td class="py-3.5 px-4 sm:px-6 font-medium text-slate-800 whitespace-nowrap">${formatDateDisplay(tx.date)}</td>
+                                <td class="py-3.5 px-4 font-bold text-slate-900 tabular-nums whitespace-nowrap">${formatIDR(tx.amount)}</td>
+                                <td class="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap">${targetLabel}</td>
+                                <td class="py-3.5 px-4">${splitBadges}</td>
+                                <td class="py-3.5 px-4 font-semibold text-slate-800 tabular-nums whitespace-nowrap">${formatIDR(tx.remainingDebtAfter)}</td>
+                                <td class="py-3.5 px-4 text-xs text-slate-500 max-w-[180px] truncate">${tx.note || '—'}</td>
+                                <td class="py-3.5 px-4 sm:px-6 text-right">
+                                    <button type="button" data-delete-id="${tx.id}" class="delete-tx-btn text-xs font-semibold text-rose-600 hover:text-rose-800 px-2.5 py-1 rounded-lg hover:bg-rose-50 transition-colors">
+                                        Delete
+                                    </button>
+                                </td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+            }
+
+            updateLivePreview();
+        }
+
+        function exportToCSV() {
+            const summary = calculateWaterfall(appState);
+            const lines = [
+                ['Debtor', appState.debtorName],
+                ['Total Debt Due (IDR)', summary.totalDue],
+                ['Monthly Commitment (IDR)', summary.monthlyCap],
+                ['Total Collected (IDR)', summary.totalCollected],
+                ['Remaining Debt (IDR)', summary.remainingDebt],
+                [],
+                ['MONTHLY SUMMARY'],
+                ['Month', 'Commitment Target', 'Total Paid', 'Month Remaining', 'Remaining Debt After Month', 'Status']
+            ];
+
+            summary.months.forEach(m => {
+                const status = m.paid >= m.target ? 'Paid in Full' : (m.paid > 0 ? 'Partial' : 'Unpaid');
+                lines.push([m.label, m.target, m.paid, m.remaining, m.remainingDebtAfterMonth, status]);
+            });
+
+            lines.push([]);
+            lines.push(['TRANSACTION LOG']);
+            lines.push(['Date', 'Nominal Paid', 'Target Selection', 'Allocation Breakdown', 'Running Debt Balance', 'Note']);
+
+            summary.transactions.forEach(tx => {
+                const breakdown = tx.splits.map(s => `${s.label}: ${s.amount}`).join(' | ');
+                lines.push([tx.date, tx.amount, tx.targetMonth || 'AUTO', breakdown, tx.remainingDebtAfter, tx.note || '']);
+            });
+
+            const csvContent = lines.map(row => row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `debt_tracker_${appState.startMonth}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            showToast('CSV ledger exported.');
+        }
+
+        // ==========================================
+        // BOOTSTRAP & EVENT LISTENERS
+        // ==========================================
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const paymentDateEl = document.getElementById('paymentDateInput');
+            if (paymentDateEl && !paymentDateEl.value) {
+                paymentDateEl.value = new Date().toISOString().slice(0, 10);
+            }
+
+            ['totalDebtDueInput', 'monthlyCommitmentInput', 'paymentAmountInput'].forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.addEventListener('input', () => {
+                    const num = parseIDRInput(el.value);
+                    el.value = formatDigitsWithDots(num);
+                    if (id === 'paymentAmountInput') updateLivePreview();
+                });
+            });
+
+            const settingsForm = document.getElementById('commitmentSettingsForm');
+            if (settingsForm) {
+                settingsForm.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    const debtorName = document.getElementById('debtorNameInput').value.trim() || 'Customer / Debtor';
+                    const totalDebtDue = parseIDRInput(document.getElementById('totalDebtDueInput').value);
+                    const monthlyCommitment = parseIDRInput(document.getElementById('monthlyCommitmentInput').value);
+                    const startMonth = document.getElementById('startMonthInput').value || '2026-08';
+
+                    if (totalDebtDue <= 0 || monthlyCommitment <= 0) {
+                        showToast('Total debt and monthly commitment must be greater than 0.', 'error');
+                        return;
+                    }
+
+                    appState.debtorName = debtorName;
+                    appState.totalDebtDue = totalDebtDue;
+                    appState.monthlyCommitment = monthlyCommitment;
+                    appState.startMonth = startMonth;
+                    saveState();
+                    renderApp();
+                    showToast('Commitment settings saved.');
+                });
+            }
+
+            document.querySelectorAll('[data-preset-total]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const val = Number(btn.getAttribute('data-preset-total'));
+                    document.getElementById('totalDebtDueInput').value = formatDigitsWithDots(val);
+                });
+            });
+
+            document.querySelectorAll('[data-preset-monthly]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const val = Number(btn.getAttribute('data-preset-monthly'));
+                    document.getElementById('monthlyCommitmentInput').value = formatDigitsWithDots(val);
+                });
+            });
+
+            const paymentForm = document.getElementById('paymentEntryForm');
+            if (paymentForm) {
+                paymentForm.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    const date = document.getElementById('paymentDateInput').value;
+                    const amount = parseIDRInput(document.getElementById('paymentAmountInput').value);
+                    const targetMonth = document.getElementById('paymentTargetMonth').value || 'AUTO';
+                    const note = document.getElementById('paymentNoteInput').value.trim();
+
+                    if (!date) {
+                        showToast('Please select a payment date.', 'error');
+                        return;
+                    }
+                    if (amount <= 0) {
+                        showToast('Please enter a valid payment amount in IDR.', 'error');
+                        return;
+                    }
+
+                    appState.payments.push({
+                        id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                        date,
+                        amount,
+                        targetMonth,
+                        note,
+                        createdAt: Date.now()
+                    });
+
+                    saveState();
+                    document.getElementById('paymentAmountInput').value = '';
+                    document.getElementById('paymentNoteInput').value = '';
+                    renderApp();
+                    showToast(`Recorded installment of ${formatIDR(amount)}.`);
+                });
+            }
+
+            const targetMonthSelect = document.getElementById('paymentTargetMonth');
+            if (targetMonthSelect) {
+                targetMonthSelect.addEventListener('change', updateLivePreview);
+            }
+            if (paymentDateEl) {
+                paymentDateEl.addEventListener('change', updateLivePreview);
+            }
+
+            const txBody = document.getElementById('transactionLogBody');
+            if (txBody) {
+                txBody.addEventListener('click', (e) => {
+                    const delBtn = e.target.closest('.delete-tx-btn');
+                    if (!delBtn) return;
+                    const id = delBtn.getAttribute('data-delete-id');
+                    appState.payments = appState.payments.filter(p => p.id !== id);
+                    saveState();
+                    renderApp();
+                    showToast('Transaction removed.');
+                });
+            }
+
+            const demoBtn = document.getElementById('loadDemoBtn');
+            if (demoBtn) {
+                demoBtn.addEventListener('click', () => {
+                    appState = {
+                        debtorName: 'PT Maju Bersama',
+                        totalDebtDue: 150000000,
+                        monthlyCommitment: 30000000,
+                        startMonth: '2026-08',
+                        payments: [
+                            { id: 'demo_1', date: '2026-08-12', amount: 18000000, targetMonth: 'AUTO', note: 'First Aug transfer', createdAt: 1 },
+                            { id: 'demo_2', date: '2026-09-04', amount: 22000000, targetMonth: 'AUTO', note: 'Completes Aug (12M) + spills 10M to Sep', createdAt: 2 },
+                            { id: 'demo_3', date: '2026-09-25', amount: 25000000, targetMonth: 'AUTO', note: 'Completes Sep (20M) + spills 5M to Oct', createdAt: 3 }
+                        ]
+                    };
+                    saveState();
+                    renderApp();
+                    showToast('Demo data loaded.');
+                });
+            }
+
+            const exportBtn = document.getElementById('exportCsvBtn');
+            if (exportBtn) {
+                exportBtn.addEventListener('click', exportToCSV);
+            }
+
+            const resetModal = document.getElementById('resetConfirmModal');
+            const openResetBtn = document.getElementById('openResetModalBtn');
+            const cancelResetBtn = document.getElementById('cancelResetBtn');
+            const confirmResetBtn = document.getElementById('confirmResetBtn');
+
+            if (openResetBtn && resetModal) {
+                openResetBtn.addEventListener('click', () => {
+                    resetModal.classList.remove('hidden');
+                    resetModal.classList.add('flex');
+                });
+            }
+            if (cancelResetBtn && resetModal) {
+                cancelResetBtn.addEventListener('click', () => {
+                    resetModal.classList.add('hidden');
+                    resetModal.classList.remove('flex');
+                });
+            }
+            if (confirmResetBtn && resetModal) {
+                confirmResetBtn.addEventListener('click', () => {
+                    appState = { ...DEFAULT_STATE, payments: [] };
+                    saveState();
+                    renderApp();
+                    resetModal.classList.add('hidden');
+                    resetModal.classList.remove('flex');
+                    showToast('All debt records cleared.');
+                });
+            }
+
+            renderApp();
+            initPinGateOnBoot();
+
+            document.querySelectorAll('.pin-key-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const digit = btn.getAttribute('data-pin-digit');
+                    handlePinDigitInput(digit);
+                });
+            });
+
+            document.getElementById('pinBackspaceBtn').addEventListener('click', handlePinBackspace);
+            document.getElementById('pinClearBtn').addEventListener('click', handlePinClear);
+            document.getElementById('pinSubmitBtn').addEventListener('click', handlePinSubmit);
+
+            document.getElementById('pinSkipSetupBtn').addEventListener('click', () => {
+                const prevMeta = getPinMeta();
+                savePinMeta({ ...prevMeta, skipped: true });
+                unlockApp();
+                showToast('PIN setup skipped. You can enable a PIN anytime in the top bar.');
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if (pinSession.isUnlocked) return;
+                if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+                if (/^[0-9]$/.test(e.key)) {
+                    e.preventDefault();
+                    handlePinDigitInput(e.key);
+                } else if (e.key === 'Backspace') {
+                    e.preventDefault();
+                    handlePinBackspace();
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    handlePinClear();
+                } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handlePinSubmit();
+                }
+            });
+
+            ['pointerdown', 'keydown', 'touchstart'].forEach(evtName => {
+                document.addEventListener(evtName, () => {
+                    if (pinSession.isUnlocked) resetInactivityTimer();
+                }, { passive: true });
+            });
+
+            document.getElementById('lockNowBtn').addEventListener('click', () => {
+                lockApp();
+            });
+
+            const pinSettingsModal = document.getElementById('pinSettingsModal');
+            const openPinSettingsModal = () => {
+                const hasPin = Boolean(getStoredPinHash());
+                const meta = getPinMeta();
+                document.getElementById('currentPinFieldGroup').classList.toggle('hidden', !hasPin);
+                document.getElementById('disablePinBtn').classList.toggle('hidden', !hasPin);
+                document.getElementById('pinSettingsStatusText').textContent = hasPin
+                    ? `PIN protection is active (${meta.length} digits)`
+                    : 'No PIN currently set — create one below';
+                document.getElementById('currentPinInput').value = '';
+                document.getElementById('newPinInput').value = '';
+                document.getElementById('confirmNewPinInput').value = '';
+                document.getElementById('autoLockToggle').checked = meta.autoLock;
+                document.getElementById('pinModalError').textContent = '';
+
+                pinSettingsModal.classList.remove('hidden');
+                pinSettingsModal.classList.add('flex');
+            };
+
+            const closePinSettingsModal = () => {
+                pinSettingsModal.classList.add('hidden');
+                pinSettingsModal.classList.remove('flex');
+            };
+
+            document.getElementById('pinSettingsBtn').addEventListener('click', openPinSettingsModal);
+            document.getElementById('closePinSettingsBtn').addEventListener('click', closePinSettingsModal);
+            document.getElementById('cancelPinSettingsBtn').addEventListener('click', closePinSettingsModal);
+
+            ['currentPinInput', 'newPinInput', 'confirmNewPinInput'].forEach(id => {
+                const el = document.getElementById(id);
+                el.addEventListener('input', () => {
+                    el.value = el.value.replace(/\D/g, '').slice(0, 6);
+                });
+            });
+
+            document.getElementById('pinSettingsForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const storedHash = getStoredPinHash();
+                const hasPin = Boolean(storedHash);
+                const currentPin = document.getElementById('currentPinInput').value.trim();
+                const newPin = document.getElementById('newPinInput').value.trim();
+                const confirmNewPin = document.getElementById('confirmNewPinInput').value.trim();
+                const autoLock = document.getElementById('autoLockToggle').checked;
+                const errEl = document.getElementById('pinModalError');
+                errEl.textContent = '';
+
+                if (hasPin) {
+                    const currentHash = await hashPin(currentPin);
+                    if (currentHash !== storedHash) {
+                        errEl.textContent = 'Current PIN is incorrect.';
+                        return;
+                    }
+                }
+
+                if (hasPin && newPin === '' && confirmNewPin === '') {
+                    const prevMeta = getPinMeta();
+                    savePinMeta({ ...prevMeta, autoLock });
+                    resetInactivityTimer();
+                    closePinSettingsModal();
+                    showToast('Auto-lock preference updated.');
+                    return;
+                }
+
+                if (!/^\d{4,6}$/.test(newPin)) {
+                    errEl.textContent = 'New PIN must be 4 to 6 numeric digits.';
+                    return;
+                }
+                if (newPin !== confirmNewPin) {
+                    errEl.textContent = 'New PIN and confirmation do not match.';
+                    return;
+                }
+
+                const newHash = await hashPin(newPin);
+                localStorage.setItem(PIN_HASH_KEY, newHash);
+                savePinMeta({ length: newPin.length, autoLock, skipped: false });
+                updateHeaderPinIndicators();
+                resetInactivityTimer();
+                closePinSettingsModal();
+                showToast(`Access PIN saved (${newPin.length} digits).`);
+            });
+
+            document.getElementById('disablePinBtn').addEventListener('click', async () => {
+                const storedHash = getStoredPinHash();
+                const currentPin = document.getElementById('currentPinInput').value.trim();
+                const errEl = document.getElementById('pinModalError');
+                errEl.textContent = '';
+
+                const currentHash = await hashPin(currentPin);
+                if (currentHash !== storedHash) {
+                    errEl.textContent = 'Enter your current PIN above to disable PIN protection.';
+                    return;
+                }
+
+                localStorage.removeItem(PIN_HASH_KEY);
+                savePinMeta({ length: 4, autoLock: true, skipped: true });
+                clearTimeout(pinSession.inactivityTimer);
+                updateHeaderPinIndicators();
+                closePinSettingsModal();
+                showToast('PIN protection removed.');
+            });
+        });
+    </script>
+</body>
+</html>
