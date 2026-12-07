@@ -187,31 +187,6 @@
         </div>
     </div>
 
-    <!-- Reset Confirmation Modal -->
-    <div id="resetConfirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6">
-            <div class="flex items-center gap-3 text-rose-600 mb-3">
-                <div class="p-2.5 bg-rose-50 rounded-xl">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
-                    </svg>
-                </div>
-                <h3 class="text-lg font-bold text-slate-900">Clear All Debt Records?</h3>
-            </div>
-            <p class="text-sm text-slate-600 mb-6">
-                This will erase all recorded payment entries and reset the tracker back to defaults (and sync the reset if connected to Supabase). This cannot be undone.
-            </p>
-            <div class="flex items-center justify-end gap-3">
-                <button type="button" id="cancelResetBtn" class="px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
-                    Cancel
-                </button>
-                <button type="button" id="confirmResetBtn" class="px-4 py-2.5 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-sm transition-colors">
-                    Yes, Clear Everything
-                </button>
-            </div>
-        </div>
-    </div>
-
     <!-- Protected Application Shell -->
     <div id="appShell" class="flex-1 flex flex-col">
 
@@ -270,9 +245,6 @@
                     </button>
                     <button type="button" data-no-i18n class="lang-toggle-btn px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors">
                         Bahasa Indonesia
-                    </button>
-                    <button id="openResetModalBtn" type="button" class="px-3.5 py-2 text-xs sm:text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors">
-                        Reset
                     </button>
                 </div>
             </div>
@@ -817,7 +789,6 @@
             'Change PIN': 'Ganti PIN',
             'Lock Now': 'Kunci Sekarang',
             'Log Out': 'Keluar',
-            'Reset': 'Reset',
             'Debtor: {name} • S1 (M1–{s1}): {a1} | S2 (M{s2start}–{s2end}): {a2}': 'Debitur: {name} • T1 (B1–{s1}): {a1} | T2 (B{s2start}–{s2end}): {a2}',
             'Changes on this device may not be saved to the cloud yet. Log out anyway?': 'Perubahan di perangkat ini mungkin belum tersimpan ke cloud. Tetap keluar?',
 
@@ -856,11 +827,6 @@
             'Could not change PIN: {msg}': 'Gagal mengganti PIN: {msg}',
             'Access PIN saved ({n} digits).': 'PIN akses disimpan ({n} digit).',
 
-            // Reset modal
-            'Clear All Debt Records?': 'Hapus Semua Data Utang?',
-            'This will erase all recorded payment entries and reset the tracker back to defaults (and sync the reset if connected to Supabase). This cannot be undone.': 'Semua catatan pembayaran akan dihapus dan pelacak kembali ke pengaturan awal (juga disinkronkan ke Supabase). Tindakan ini tidak dapat dibatalkan.',
-            'Yes, Clear Everything': 'Ya, Hapus Semua',
-            'All debt records cleared.': 'Semua data utang telah dihapus.',
 
             // KPI cards
             'Total Debt Due': 'Total Utang',
@@ -2744,38 +2710,6 @@
                     pullStateFromSupabase({ silent: true, pushIfMissing: true });
                 }
             });
-
-            // ==========================================
-            // RESET CONFIRMATION MODAL
-            // ==========================================
-
-            const resetModal = document.getElementById('resetConfirmModal');
-            const openResetBtn = document.getElementById('openResetModalBtn');
-            const cancelResetBtn = document.getElementById('cancelResetBtn');
-            const confirmResetBtn = document.getElementById('confirmResetBtn');
-
-            if (openResetBtn && resetModal) {
-                openResetBtn.addEventListener('click', () => {
-                    resetModal.classList.remove('hidden');
-                    resetModal.classList.add('flex');
-                });
-            }
-            if (cancelResetBtn && resetModal) {
-                cancelResetBtn.addEventListener('click', () => {
-                    resetModal.classList.add('hidden');
-                    resetModal.classList.remove('flex');
-                });
-            }
-            if (confirmResetBtn && resetModal) {
-                confirmResetBtn.addEventListener('click', () => {
-                    appState = { ...DEFAULT_STATE, updatedAt: Date.now(), payments: [] };
-                    saveState();
-                    renderApp();
-                    resetModal.classList.add('hidden');
-                    resetModal.classList.remove('flex');
-                    showToast('All debt records cleared.');
-                });
-            }
 
             // ==========================================
             // PIN LOCK & SETTINGS LISTENERS
